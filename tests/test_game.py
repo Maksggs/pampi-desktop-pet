@@ -181,3 +181,16 @@ class GameTests(unittest.TestCase):
         other.attention_on_walk(450)
         self.assertIs(other.advance(6000).motion.phase, Phase.SITTING_DOWN)
         self.assertEqual(other.advance(6500).motion.ground_x, 41)
+
+    def test_pick_up_from_last_walking_contact_cancels_the_route(self):
+        g = self.game
+        g.set_enabled(True, 0)
+        g.walk_to(41, 0)
+        self.assertTrue(g.prepare_lift(450))
+        self.assertIsNone(g.lift_if_supported(799))
+        self.assertEqual(g.lift_if_supported(800), 41)
+        self.assertIsNone(g.lift_if_supported(800))
+        g.motion.place_at_rest(75, 1200)
+        g.advance(4000)
+        self.assertEqual(g.motion.x, 75)
+        self.assertIsNone(g.motion.destination)

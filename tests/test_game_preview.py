@@ -250,11 +250,58 @@ class PreviewTests(unittest.TestCase):
         QTest.mouseRelease(stage, Qt.MouseButton.LeftButton, pos=start)
         ticks[0] = 810
         stage.fresh()
-        self.assertIs(stage.pose.motion.phase, Phase.WALKING)
-        pos = start + QPoint(14, 0)
-        self.assertTrue(stage._on_head(pos))
+        self.assertIs(stage.pose.motion.phase, Phase.SITTING_DOWN)
+        self.assertIsNone(stage.carry)
+        ticks[0] = 1300
+        stage.fresh()
+        self.assertEqual(stage.pose.motion.ground_x, 146)
+        stage.game.walk_to(300, 1300)
+        ticks[0] = 1770
+        stage.fresh()
+        pos = next(QPoint(x, y) for y in range(70, 125) for x in range(130, 186)
+                   if stage._on_head(QPoint(x, y)))
         QTest.mouseClick(stage, Qt.MouseButton.LeftButton, pos=pos)
-        ticks[0] = 1200
+        ticks[0] = 2100
         stage.fresh()
         self.assertIs(stage.pose.motion.phase, Phase.STANDING_PAUSE)
         self.assertEqual(stage.pose.motion.ground_x, 162)
+
+    def test_drag_from_walking_waits_for_support_and_lands_inside_edge_once(self):
+        from PySide6.QtCore import QEvent, QPointF
+        from PySide6.QtGui import QMouseEvent
+
+        app = QApplication.instance() or QApplication([])
+        window = Preview(SpriteBank.load())
+        self.addCleanup(window.close)
+        window.show()
+        app.processEvents()
+        stage = window.stage
+        ticks = [0]
+        stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        stage.game.walk_to(300, 0)
+        ticks[0] = 450
+        stage.fresh()
+        start = next(QPoint(x, y) for y in range(75, 135) for x in range(108, 155)
+                     if stage._on_pet(QPoint(x, y)))
+        QTest.mousePress(stage, Qt.MouseButton.LeftButton, pos=start)
+        end = QPoint(507, 100)
+        event = QMouseEvent(QEvent.Type.MouseMove, QPointF(end), QPointF(stage.mapToGlobal(end)),
+                            Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton,
+                            Qt.KeyboardModifier.NoModifier)
+        ticks[0] = 475
+        app.sendEvent(stage, event)
+        self.assertTrue(stage.game.waiting_for_lift)
+        self.assertIsNone(stage.carry)
+        ticks[0] = 800
+        stage.fresh()
+        self.assertIsNotNone(stage.carry)
+        self.assertEqual(stage.carry.x, stage.game.motion.hi)
+        self.assertIsNone(stage.game.motion.destination)
+        QTest.mouseRelease(stage, Qt.MouseButton.LeftButton, pos=end)
+        ticks[0] = 850
+        app.sendEvent(stage, QEvent(QEvent.Type.WindowDeactivate))
+        self.assertEqual(stage.carry.released, 800)
+        ticks[0] = 1250
+        stage.fresh()
+        self.assertIsNone(stage.carry)
+        self.assertEqual(stage.pose.motion.ground_x, stage.game.motion.hi - 8)

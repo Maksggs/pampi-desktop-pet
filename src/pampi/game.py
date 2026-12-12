@@ -45,6 +45,7 @@ class Game:
         self.typing = False
         self.queued: Intent | None = None
         self._toy_target: int | None = None
+        self.waiting_for_lift = False
         self._contacts: list[tuple[int, float]] = []
         self.motion.on_contact = self._record_contact
 
@@ -81,7 +82,7 @@ class Game:
     def advance(self, now: int) -> GamePose:
         self.props.advance(now)
         pose = self._render(now)
-        if pose.motion.phase is Phase.STANDING_PAUSE:
+        if pose.motion.phase is Phase.STANDING_PAUSE and not self.waiting_for_lift:
             paused_for = now - self.motion.changed
             target = self.motion.destination
             if not self.ready or target is None or paused_for >= self.ATTENTION_STALE_MS:
@@ -105,6 +106,7 @@ class Game:
         self.props.advance(now)
         self.queued = None
         self._toy_target = None
+        self.waiting_for_lift = False
         self.motion.stop(now)
         self._contacts.clear()
         self.props.settle_toy(self.desk, self.motion.x)
@@ -150,6 +152,7 @@ class Game:
         if not self.ready:
             return pose
         self._toy_target = None
+        self.waiting_for_lift = False
         self.props.settle_toy(self.desk, pose.motion.ground_x)
         self._move_to(x, now, pose)
         return self._render(now)
@@ -163,6 +166,32 @@ class Game:
             self.props.cancel_carried(self.desk)
             self.motion.walk_to(x, now)
 
+    def prepare_lift(self, now: int) -> bool:
+        pose = self.advance(now)
+        if (not self.ready or pose.jump.phase is not JumpPhase.SITTING or
+                pose.action == "carrying" or pose.motion.phase not in
+                (Phase.WALKING, Phase.STANDING_PAUSE, Phase.SITTING)):
+            return False
+        self.waiting_for_lift = True
+        self.queued = None
+        self._toy_target = None
+        if pose.motion.phase is Phase.WALKING:
+            self.motion.pause_at_contact(now, include_destination=True)
+        return True
+
+    def lift_if_supported(self, now: int) -> float | None:
+        if not self.waiting_for_lift:
+            return None
+        x = self.motion.lift(now)
+        if x is not None:
+            self.waiting_for_lift = False
+        return x
+
+    def abandon_lift(self, now: int) -> None:
+        if self.waiting_for_lift:
+            self.waiting_for_lift = False
+            self.motion.stop(now)
+
     def attention_on_walk(self, now: int) -> bool:
         pose = self.advance(now)
         if not self.ready or pose.jump.phase is not JumpPhase.SITTING:
@@ -171,7 +200,7 @@ class Game:
 
     def request_jump(self, now: int) -> bool:
         pose = self.advance(now)
-        return pose.action == "sitting" and self.jump.start(
+        return not self.waiting_for_lift and pose.action == "sitting" and self.jump.start(
             now, play_enabled=self.ready, typing=self.typing
         )
 
@@ -190,6 +219,7 @@ class Game:
         pose = self.advance(now)
         if not self.ready:
             return None
+        self.waiting_for_lift = False
         x = min(self.motion.hi, max(self.motion.lo, x))
         pid = self.props.add(Kind.TOY, self.desk, x, ttl=30_000)
         self._toy_target = pid

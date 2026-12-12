@@ -29,4 +29,4 @@ class GestureTests(unittest.TestCase):
         carry.drop(300)
         carry.follow(100, 0)
         self.assertEqual(carry.pose(290), (446, 162, "посадка"))
-        self.assertEqual(carry.pose(560), (446, 162, None))
+        self.assertEqual(carry.pose(560), (438, 162, None))

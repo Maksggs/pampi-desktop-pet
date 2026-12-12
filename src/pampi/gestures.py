@@ -70,7 +70,11 @@ class Carry:
         if self.released is None:
             return self.x, self.y, "перенос"
         age = now - self.released
+        safe_margin = min(8.0, (self.hi - self.lo) / 2)
+        settled_x = min(self.hi - safe_margin, max(self.lo + safe_margin, self.x))
         if age >= 450:
-            return self.x, self.floor, None
+            return settled_x, self.floor, None
         progress = min(1.0, age / 180)
-        return self.x, self.landed_from + (self.floor - self.landed_from) * progress ** 2, "посадка"
+        settle = max(0.0, (age - 180) / 270)
+        return (self.x + (settled_x - self.x) * settle,
+                self.landed_from + (self.floor - self.landed_from) * progress ** 2, "посадка")

@@ -49,6 +49,7 @@ class Walk:
         self._contact_x = start
         self._next_x = start
         self._pause_requested = False
+        self._pause_at_destination = False
         self.on_contact: Callable[[int, float], None] | None = None
 
     def _enter(self, phase: Phase, at: int) -> None:
@@ -65,7 +66,7 @@ class Walk:
         direction = self._direction()
         if self._pause_requested:
             self._pause_requested = False
-            if direction:
+            if direction or self._pause_at_destination:
                 # The support frame and world point are still the same.
                 self.phase, self.changed = Phase.STANDING_PAUSE, at
                 return
@@ -141,12 +142,24 @@ class Walk:
         self.destination = None
         return self.advance(now)
 
-    def pause_at_contact(self, now: int) -> bool:
+    def pause_at_contact(self, now: int, *, include_destination: bool = False) -> bool:
         self.advance(now)
-        if self.phase is not Phase.WALKING or self.destination is None or self._pause_requested:
+        if self.phase is not Phase.WALKING or self.destination is None:
+            return False
+        if self._pause_requested and not include_destination:
             return False
         self._pause_requested = True
+        self._pause_at_destination = include_destination
         return True
+
+    def lift(self, now: int) -> float | None:
+        self.advance(now)
+        if self.phase not in (Phase.SITTING, Phase.STANDING_PAUSE):
+            return None
+        self._pause_requested = False
+        self.destination = None
+        self._enter(Phase.SITTING, now)
+        return self.x
 
     def stop(self, now: int) -> MotionPose:
         self.advance(now)

@@ -37,6 +37,8 @@ class Stage(QWidget):
         self.status = ""
         self.press: Press | None = None
         self.walk_press: Press | None = None
+        self.walk_pointer = None
+        self.walk_can_tap = False
         self.background_press = False
         self.item_press = None
         self.carry: Carry | None = None
@@ -64,6 +66,8 @@ class Stage(QWidget):
                     and self.carry is None and self.press is None
                     and self.walk_press is None and self.item_press is None and not self.background_press)
         self.pose, outcome = self.hunt.advance(self.game, now, eligible=eligible, floor=self.FLOOR)
+        if self._lift_walking_pet(now):
+            self.pose = self.game.advance(now)
         if outcome in ("landed", "miss") and eligible and self.hunt.enabled and self.game.ready:
             self.status = "Пампи промахнулась." if outcome == "miss" else "Пампи допрыгнула."
             self._miss_until = now + 1400 if outcome == "miss" else 0
@@ -222,13 +226,15 @@ class Stage(QWidget):
     def set_quiet(self, quiet: bool):
         if quiet:
             self.hunt.clear(self.game, self.now.elapsed())
+            self.walk_press = self.walk_pointer = None
         self.game.set_quiet(quiet, self.now.elapsed())
         self.fresh()
 
     def _cancel_press(self):
         self.hunt.clear(self.game, self.now.elapsed())
         self.press = None
-        self.walk_press = None
+        self.walk_press = self.walk_pointer = None
+        self.game.abandon_lift(self.now.elapsed())
         self.background_press = False
         self.item_press = None
         if self.carry is not None:
@@ -293,7 +299,8 @@ class Stage(QWidget):
                 if self.pose.action == "sitting":
                     self.press = Press(pos.x(), pos.y(), self.now.elapsed())
                     self.status = ""
-                elif self.pose.motion.phase is Phase.WALKING and self._on_head(pos):
+                elif self.pose.motion.phase in (Phase.WALKING, Phase.STANDING_PAUSE):
+                    self.walk_can_tap = self._on_head(pos)
                     self.walk_press = Press(pos.x(), pos.y(), self.now.elapsed())
             else:
                 self.background_press = True
@@ -306,12 +313,34 @@ class Stage(QWidget):
                 self.carry = Carry.from_press(self.press, x, self.FLOOR, 64, 446, 125)
             self.carry.follow(pos.x(), pos.y())
 
+    def _follow_walk(self, point, now):
+        if self.walk_press.track(point.x(), point.y(), now) is not Gesture.DRAG:
+            return
+        if self.walk_pointer is None and not self.game.prepare_lift(now):
+            return
+        self.walk_pointer = point
+        if self.carry is not None:
+            self.carry.follow(point.x(), point.y())
+        else:
+            self._lift_walking_pet(now)
+
+    def _lift_walking_pet(self, now):
+        if self.walk_press is None or self.walk_pointer is None or self.carry is not None:
+            return False
+        x = self.game.lift_if_supported(now)
+        if x is None:
+            return False
+        self.carry = Carry.from_press(self.walk_press, x, self.FLOOR, self.game.motion.lo,
+                                     self.game.motion.hi, 125)
+        self.carry.follow(self.walk_pointer.x(), self.walk_pointer.y())
+        return True
+
     def mouseMoveEvent(self, event):
         point = event.position().toPoint()
         now = self.now.elapsed()
         self._follow(point, now)
         if self.walk_press is not None:
-            self.walk_press.track(point.x(), point.y(), now)
+            self._follow_walk(point, now)
         if self.hunt.enabled:
             allowed = (event.buttons() == Qt.MouseButton.NoButton and self.rect().contains(point)
                        and self.FLOOR - 44 <= point.y() <= self.FLOOR + 18
@@ -350,8 +379,16 @@ class Stage(QWidget):
             event.accept()
             return
         if self.walk_press is not None:
+            self._follow_walk(pos, now)
             press, self.walk_press = self.walk_press, None
-            if (press.release(pos.x(), pos.y(), now) is Gesture.CLICK
+            self.walk_pointer = None
+            gesture = press.release(pos.x(), pos.y(), now)
+            if gesture is Gesture.DRAG:
+                if self.carry is not None:
+                    self.carry.drop(now)
+                else:
+                    self.game.abandon_lift(now)
+            elif (gesture is Gesture.CLICK and self.walk_can_tap
                     and self._item_at(pos) is None and self._on_head(pos)
                     and self.game.attention_on_walk(now)):
                 self.status = ""
