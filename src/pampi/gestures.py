@@ -51,11 +51,13 @@ class Carry:
     ceiling: float
     landed_from: float = 0
     released: int | None = None
+    lifted_at: int = 0
 
     @classmethod
     def from_press(cls, press: Press, x: float, floor: float, lo: float,
-                   hi: float, ceiling: float) -> "Carry":
-        return cls(x, floor, x - press.x, floor - press.y, floor, lo, hi, ceiling)
+                   hi: float, ceiling: float, *, lifted_at: int | None = None) -> "Carry":
+        return cls(x, floor, x - press.x, floor - press.y, floor, lo, hi, ceiling,
+                   lifted_at=press.started if lifted_at is None else lifted_at)
 
     def follow(self, px: float, py: float) -> None:
         if self.released is None:
@@ -65,6 +67,12 @@ class Carry:
     def drop(self, now: int) -> None:
         if self.released is None:
             self.released, self.landed_from = now, self.y
+
+    def art_phase(self, now: int) -> tuple[int, int | None]:
+        """(Held pose index, drop age); short drags do not fake a full pickup."""
+        pickup_time = now if self.released is None else self.released
+        picked = min(3, max(0, (pickup_time - self.lifted_at) // 100))
+        return picked, None if self.released is None else max(0, now - self.released)
 
     def pose(self, now: int) -> tuple[float, float, str | None]:
         if self.released is None:

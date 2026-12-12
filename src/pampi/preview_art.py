@@ -34,12 +34,27 @@ def _ear_tilt(base: QImage, *, left: int, right: int, top: int, base_y: int,
     return image
 
 
+def _tuck_paws(base: QImage, strength: int) -> QImage:
+    """Preview-only bend: shorten the legs gradually below the chest."""
+    source = base.convertToFormat(QImage.Format.Format_ARGB32)
+    image = source.copy()
+    top = 159
+    for x in range(32, 141):
+        width = max(0.0, min(1.0, (x - 32) / 12, (141 - x) / 27))
+        scale = 1 - strength * 0.057 * width
+        for y in range(top, FRAME_SIDE):
+            from_y = min(FRAME_SIDE - 1, top + round((y - top) / scale))
+            image.setPixel(x, y, source.pixel(x, from_y))
+    return image
+
+
 class PreviewArt:
     def __init__(self, bank: SpriteBank, atlas: Atlas | None = None):
         self.bank = bank
         self.atlas = atlas
         self._anchors: dict[int, tuple[int, int]] = {}
         self._ear_images: dict[bool, QImage] = {}
+        self._tucked_frames: dict[int, Frame] = {}
 
     def seated(self, image: QImage) -> Frame:
         key = image.cacheKey()
@@ -52,9 +67,15 @@ class PreviewArt:
 
     def choose(self, pose: GamePose, *, carrying: bool = False, dropping: bool = False,
                sleeping: bool = False, reaction: tuple[str, int] | None = None,
-               pet_frame: int | None = None) -> Frame:
+               pet_frame: int | None = None, carry_phase: tuple[int, int | None] | None = None,
+               carry_entry: Frame | None = None) -> Frame:
         facing = "right" if pose.motion.facing == 1 else "left"
         if carrying or dropping:
+            if carry_phase is not None:
+                picked, drop_age = carry_phase
+                if picked == 0 and carry_entry is not None and (drop_age is None or drop_age < 90):
+                    return carry_entry
+                return self._carry_frame(picked, drop_age)
             return self.seated(self.bank.reference)
         phase, index = pose.jump.phase, pose.jump.frame
         if phase is JumpPhase.CHEER:
@@ -107,6 +128,25 @@ class PreviewArt:
                 left=left, right=right, top=top, base_y=base_y, shift=shift,
             )
         return self.seated(self._ear_images[sleeping])
+
+    def _carry_frame(self, picked: int, drop_age: int | None) -> Frame:
+        base = self.seated(self.bank.reference)
+        clip = self.atlas.animation("picked_up", "front") if self.atlas is not None else None
+        drop = self.atlas.animation("drop_near_edge", "front") if self.atlas is not None else None
+        if drop_age is None or drop_age < 90:
+            if clip is not None and len(clip.frames) == 4:
+                return clip.frames[picked]
+            strength = picked
+        else:
+            if drop is not None and len(drop.frames) == 5:
+                return drop.frames[min(4, drop_age // 90)]
+            strength = round(picked * max(0.0, (180 - drop_age) / 90))
+        if not strength:
+            return base
+        if strength not in self._tucked_frames:
+            self._tucked_frames[strength] = Frame(
+                _tuck_paws(base.image, strength), 100, base.anchor, "carry", None)
+        return self._tucked_frames[strength]
 
     def _jump_exit(self, pose: JumpPose, facing: str) -> Frame:
         if self.atlas is None:

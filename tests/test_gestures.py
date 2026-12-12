@@ -30,3 +30,19 @@ class GestureTests(unittest.TestCase):
         carry.follow(100, 0)
         self.assertEqual(carry.pose(290), (446, 162, "посадка"))
         self.assertEqual(carry.pose(560), (438, 162, None))
+
+    def test_art_hold_uses_actual_lift_and_freezes_at_release(self):
+        carry = Carry.from_press(Press(110, 125, 0), 130, 162, 64, 446, 125, lifted_at=280)
+        self.assertEqual(carry.art_phase(280), (0, None))
+        self.assertEqual(carry.art_phase(379), (0, None))
+        self.assertEqual(carry.art_phase(400), (1, None))
+        carry.drop(400)
+        self.assertEqual(carry.art_phase(400), (1, 0))
+        self.assertEqual(carry.art_phase(540), (1, 140))
+        carry.drop(600)
+        self.assertEqual(carry.art_phase(600), (1, 200))
+
+    def test_art_hold_never_loops(self):
+        carry = Carry.from_press(Press(110, 125, 0), 130, 162, 64, 446, 125)
+        self.assertEqual(carry.art_phase(300), (3, None))
+        self.assertEqual(carry.art_phase(10_000), (3, None))

@@ -48,6 +48,7 @@ class Stage(QWidget):
         self.note_press = None
         self.note_cue: tuple[str, int, int] | None = None
         self.carry: Carry | None = None
+        self._carry_entry = None
         self.workspaces = Workspaces() if simulate_workspaces or native_workspaces else None
         self.workspace_view = Decision(True, True, None)
         self.workspace_sleeping = False
@@ -72,6 +73,7 @@ class Stage(QWidget):
             if motion is None:
                 self.game.motion.place_at_rest(x, now)
                 self.carry = None
+                self._carry_entry = None
         eligible = (self.workspace_view.interactive and not self.workspace_sleeping
                     and self.carry is None and self.press is None
                     and self.walk_press is None and self.item_press is None
@@ -245,8 +247,11 @@ class Stage(QWidget):
             clip = CLIPS["idle_pet_head"]
             if elapsed < clip.length:
                 pet_frame = clip.frame(elapsed)
+        carry_phase = self.carry.art_phase(now) if self.carry is not None else None
         frame = self.art.choose(self.pose, carrying=motion == "перенос", dropping=motion == "посадка",
-                                sleeping=self.workspace_sleeping, reaction=reaction, pet_frame=pet_frame)
+                                sleeping=self.workspace_sleeping, reaction=reaction,
+                                pet_frame=pet_frame, carry_phase=carry_phase,
+                                carry_entry=self._carry_entry)
         ox, oy = frame.origin_for(x, y, self.SIDE)
         if self._peek_side:
             remaining = max(0.0, min(1.0, (self._reaction_until - now) / WORKSPACE_MS["workspace_peek"]))
@@ -370,7 +375,7 @@ class Stage(QWidget):
         if self.press and self.press.track(pos.x(), pos.y(), now) is Gesture.DRAG:
             if self.carry is None:
                 x = self.pose.motion.ground_x
-                self.carry = Carry.from_press(self.press, x, self.FLOOR, 64, 446, 125)
+                self.carry = Carry.from_press(self.press, x, self.FLOOR, 64, 446, 125, lifted_at=now)
             self.carry.follow(pos.x(), pos.y())
 
     def _follow_walk(self, point, now):
@@ -387,11 +392,13 @@ class Stage(QWidget):
     def _lift_walking_pet(self, now):
         if self.walk_press is None or self.walk_pointer is None or self.carry is not None:
             return False
+        supported = self.game.advance(now)
         x = self.game.lift_if_supported(now)
         if x is None:
             return False
+        self._carry_entry = self.art.choose(supported)
         self.carry = Carry.from_press(self.walk_press, x, self.FLOOR, self.game.motion.lo,
-                                     self.game.motion.hi, 125)
+                                     self.game.motion.hi, 125, lifted_at=now)
         self.carry.follow(self.walk_pointer.x(), self.walk_pointer.y())
         return True
 

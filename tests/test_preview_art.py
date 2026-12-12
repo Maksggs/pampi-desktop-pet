@@ -269,3 +269,23 @@ class PreviewArtTests(unittest.TestCase):
         game.set_quiet(True, 680)
         self.assertIs(art.choose(game.advance(1050)), left[5])
         self.assertIs(art.choose(game.advance(1140)), left[0])
+
+    def test_carry_paws_tuck_without_moving_ears_tail_or_world_anchor(self):
+        from PySide6.QtGui import QImage
+
+        art = PreviewArt(self.bank)
+        pose = self.game.advance(0)
+        base = art.choose(pose)
+        frames = [art.choose(pose, carrying=True, carry_phase=(i, None)) for i in range(4)]
+        self.assertEqual(frames[0], base)
+        self.assertEqual(len({f.image.cacheKey() for f in frames}), 4)
+        src = base.image.convertToFormat(QImage.Format.Format_ARGB32)
+        for frame in frames[1:]:
+            self.assertEqual(frame.image.copy(0, 0, 256, 150), src.copy(0, 0, 256, 150))
+            self.assertEqual(frame.image.copy(141, 0, 115, 256), src.copy(141, 0, 115, 256))
+            self.assertLessEqual(palette(frame.image), palette(base.image))
+            self.assertEqual(frame.anchor, base.anchor)
+        self.assertIs(art.choose(pose, dropping=True, carry_phase=(1, 0)), frames[1])
+        self.assertIs(art.choose(pose, dropping=True, carry_phase=(3, 0)), frames[3])
+        self.assertIs(art.choose(pose, dropping=True, carry_phase=(3, 145)), frames[1])
+        self.assertEqual(art.choose(pose, dropping=True, carry_phase=(3, 180)), base)
