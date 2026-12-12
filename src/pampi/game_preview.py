@@ -12,8 +12,8 @@ from .motion import Phase
 from .preview_art import PreviewArt, WORKSPACE_MS
 from .jump import JumpPhase
 from .gestures import Carry, Gesture, Press
-from .prop_art import ground_box, paint_covering_paw, paint_prop, prop_box
-from .props import Kind, Status
+from .prop_art import ground_box, paint_covering_paw, paint_prop, prop_box, retrieve_note_box
+from .props import Kind, Prop, Status
 from .workspaces import Decision, Follow, Workspaces
 from .workspace_feed import Snapshot
 
@@ -48,6 +48,7 @@ class Stage(QWidget):
         self.item_press = None
         self.note_press = None
         self.note_cue: tuple[str, int, int] | None = None
+        self.closing_note: tuple[Prop, int] | None = None
         self.trail_cue: tuple[int, str, int] | None = None
         self.carry: Carry | None = None
         self._carry_entry = None
@@ -88,6 +89,10 @@ class Stage(QWidget):
             self._miss_until = now + 1400 if outcome == "miss" else 0
             if outcome == "landed" and self.game.celebrate(now):
                 self.pose = self.game.advance(now)
+        if self.closing_note is not None and self._note_retrieval(now) is None:
+            self.closing_note = None
+            if self.note_cue is not None and self.note_cue[0] == "delivery_dismiss":
+                self.note_cue = None
         if self.note_cue is not None:
             tag, started, duration = self.note_cue
             if now - started >= duration:
@@ -167,7 +172,7 @@ class Stage(QWidget):
             self.status = ""
             self.workspace_reaction = None
             self._peek_side = 0
-            self.note_cue = self.trail_cue = None
+            self.note_cue = self.trail_cue = self.closing_note = None
             self._pet_started = None
             self._miss_until = 0
             self.game.workspace_departure(now)
@@ -236,6 +241,16 @@ class Stage(QWidget):
 
     def _paint_order(self):
         return sorted(self.pose.items, key=lambda prop: prop.kind is not Kind.FOOTPRINT)
+
+    def _note_retrieval(self, now):
+        if (self.closing_note is None or not self.workspace_view.interactive
+                or not self.game.ready or self.carry is not None or self.pose.action != "sitting"):
+            return None
+        item, started = self.closing_note
+        age = now - started
+        if item.desk == self.game.desk and 0 <= age < CLIPS["delivery_dismiss"].length:
+            return item, age
+        return None
 
     def _trail_visual(self, now):
         if (self.trail_cue is None or not self.workspace_view.interactive
@@ -324,7 +339,7 @@ class Stage(QWidget):
         if quiet:
             self.hunt.clear(self.game, self.now.elapsed())
             self.walk_press = self.walk_pointer = None
-            self.note_cue = self.note_press = self.trail_cue = None
+            self.note_cue = self.note_press = self.trail_cue = self.closing_note = None
         self.game.set_quiet(quiet, self.now.elapsed())
         self.fresh()
 
@@ -366,6 +381,13 @@ class Stage(QWidget):
         if trail is not None and CLIPS["trail_click"].frame(trail[1]) == 2:
             paw_x = pet_box.x() + round(104 * pet_box.width() / FRAME_SIDE)
             paint_covering_paw(painter, self._item_box(trail[0], pet_box, now), paw_x, self.FLOOR)
+        if (closing := self._note_retrieval(now)) is not None:
+            item, age = closing
+            where, opacity = retrieve_note_box(item, pet_box, self.FLOOR, age)
+            painter.save()
+            painter.setOpacity(opacity)
+            paint_prop(painter, item, where, now)
+            painter.restore()
         holding = self.press is not None and self.press.kind is Gesture.HOLD
         action = "быстрый шаг" if pose.motion.fast else pose.action
         painter.drawText(16, 20, motion or self.WORKSPACE_CAPTION.get(self.workspace_reaction)
@@ -470,10 +492,13 @@ class Stage(QWidget):
             if item is not None and item.id == pid:
                 if button is Qt.MouseButton.RightButton:
                     if self.game.dismiss_note(pid, now):
-                        self.status = ("Пампи забрала записку." if item.status is Status.ON_GROUND
-                                       else "Записка закрыта.")
-                        if item.status is Status.ON_GROUND and self.game.ready and self.pose.action == "sitting":
-                            self.note_cue = ("delivery_dismiss", now, 520)
+                        near = (item.status is Status.ON_GROUND and self.game.ready
+                                and self.pose.action == "sitting"
+                                and abs(item.x - self.pose.motion.ground_x) <= 55)
+                        self.status = "Пампи забрала записку." if near else "Записка закрыта."
+                        if near:
+                            self.closing_note = (item, now)
+                            self.note_cue = ("delivery_dismiss", now, CLIPS["delivery_dismiss"].length)
                 elif self.game.click_item(pid, now):
                     self.status = {Kind.NOTE: "Записка: ты сегодня молодец.",
                                    Kind.TOY: "Пампи отдаёт игрушку.",
@@ -541,7 +566,7 @@ class Stage(QWidget):
             event.accept()
             return
         self.status = ""
-        self.note_cue = self.trail_cue = None
+        self.note_cue = self.trail_cue = self.closing_note = None
         self.game.walk_to(pos.x(), now)
         self.fresh()
         event.accept()
@@ -660,7 +685,7 @@ class Preview(QWidget):
             self.stage.fresh()
             return
         self.stage.status = ""
-        self.stage.note_cue = None
+        self.stage.note_cue = self.stage.closing_note = None
         action(now)
         self.stage.fresh()
 

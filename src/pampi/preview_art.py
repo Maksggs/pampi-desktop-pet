@@ -103,7 +103,7 @@ class PreviewArt:
                 clip = self.atlas.animation(tag, "front")
                 if clip is not None:
                     return clip.frame_at(elapsed)
-            if tag == "trail_click" and not sleeping:
+            if tag in ("trail_click", "delivery_dismiss") and not sleeping:
                 index = CLIPS[tag].frame(elapsed)
                 return self.seated(self.bank.image_for(tag, index))
         if sleeping:

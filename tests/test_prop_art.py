@@ -58,3 +58,18 @@ class PropArtTests(unittest.TestCase):
                 drawn = {color & 0xFFFFFF for color in surface.bits().cast("I") if color >> 24}
                 self.assertGreaterEqual(len(drawn), 1 if kind is Kind.FOOTPRINT else 2)
                 self.assertLessEqual(drawn, approved)
+
+    def test_removed_note_picture_is_stationary_then_rises_and_fades(self):
+        from pampi.prop_art import retrieve_note_box
+
+        pid = self.items.add(Kind.NOTE, "A", 230, ttl=20_000)
+        item = self.items.current(pid, "A")
+        ground = ground_box(item.kind, item.x, self.floor)
+        self.assertEqual(retrieve_note_box(item, self.pet, self.floor, 0), (ground, 1.0))
+        self.assertEqual(retrieve_note_box(item, self.pet, self.floor, 260), (ground, 1.0))
+        halfway, alpha = retrieve_note_box(item, self.pet, self.floor, 325)
+        self.assertLess(halfway.y(), ground.y())
+        self.assertEqual(alpha, 1.0)
+        end, alpha = retrieve_note_box(item, self.pet, self.floor, 519)
+        self.assertLess(end.y(), halfway.y())
+        self.assertLess(alpha, 0.02)

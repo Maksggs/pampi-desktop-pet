@@ -556,3 +556,32 @@ class PreviewTests(unittest.TestCase):
         self.assertIs(ready.status, Status.ON_GROUND)
         QTest.mouseClick(stage, Qt.MouseButton.LeftButton, pos=stage._item_box(ready).center())
         self.assertIs(stage.game.props.current(note.id, stage.game.desk).status, Status.OPEN)
+
+    def test_only_nearby_unread_dismissal_has_a_noninteractive_picture(self):
+        from pampi.props import Kind
+
+        app = QApplication.instance() or QApplication([])
+        for x, read, expect in ((170, False, True), (280, False, False), (170, True, False)):
+            with self.subTest(x=x, read=read):
+                window = Preview(SpriteBank.load(), simulate_workspaces=True)
+                self.addCleanup(window.close)
+                stage = window.stage
+                ticks = [20]
+                stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+                pid = stage.game.props.add(Kind.NOTE, stage.game.desk, x, ttl=2000)
+                if read:
+                    stage.game.props.open_note(pid, stage.game.desk)
+                stage.fresh()
+                point = stage.hit_box(x, Kind.NOTE).center()
+                QTest.mouseClick(stage, Qt.MouseButton.RightButton, pos=point)
+                self.assertIsNone(stage.game.props.current(pid, stage.game.desk))
+                self.assertIsNone(stage._item_at(point))
+                self.assertEqual(stage.closing_note is not None, expect)
+                self.assertIsNone(stage.game.motion.destination)
+                if expect:
+                    ticks[0] = 300
+                    stage.fresh()
+                    self.assertIsNotNone(stage._note_retrieval(300))
+                    stage.simulate_desk("B")
+                    self.assertIsNone(stage.closing_note)
+                    self.assertIsNone(stage._note_retrieval(300))

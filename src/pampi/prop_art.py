@@ -36,6 +36,19 @@ def prop_box(item, pet_box: QRect, floor: int, now: int, *, mouth=(83, 132)) -> 
                  landing.width(), landing.height())
 
 
+def retrieve_note_box(item, pet_box: QRect, floor: int, elapsed: int) -> tuple[QRect, float]:
+    """Non-interactive picture of a removed letter moving back to the fox."""
+    box = ground_box(item.kind, item.x, floor)
+    ratio = max(0.0, min(1.0, (elapsed - 260) / 130))
+    toward = ratio * ratio * (3 - 2 * ratio)
+    mouth_x = pet_box.x() + 83 * pet_box.width() / 256 - box.width() / 2
+    mouth_y = pet_box.y() + 132 * pet_box.height() / 256 - box.height() * 0.2
+    x = round(box.x() + (mouth_x - box.x()) * toward)
+    y = round(box.y() + (mouth_y - box.y()) * toward)
+    opacity = min(1.0, max(0.0, (520 - elapsed) / 130))
+    return QRect(x, y, box.width(), box.height()), opacity
+
+
 def paint_prop(painter, item, box: QRect, now: int) -> None:
     painter.save()
     try:
