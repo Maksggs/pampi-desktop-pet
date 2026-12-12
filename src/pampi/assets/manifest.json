@@ -1,5 +1,86 @@
 {
   "schema": 1,
   "reference": "idle.png",
-  "clips": {}
+  "clips": {},
+  "draft_clips": {
+    "blink": [
+      "draft_blink_half.png",
+      "draft_blink_closed.png",
+      "draft_blink_half.png"
+    ],
+    "doze_sitting": [
+      "idle.png",
+      "draft_blink_half.png",
+      "draft_blink_closed.png",
+      "draft_wake_one_eye.png",
+      "draft_blink_half.png"
+    ],
+    "fall_asleep": [
+      "draft_blink_half.png",
+      "draft_blink_closed.png",
+      "draft_lie_down.png",
+      "draft_lie_down.png",
+      "draft_sleep_curl.png",
+      "draft_sleep_curl.png"
+    ],
+    "sleep": [
+      "draft_sleep_curl.png",
+      "draft_sleep_curl.png",
+      "draft_sleep_curl.png",
+      "draft_sleep_curl.png"
+    ],
+    "sleep_tucked": [
+      "draft_sleep_tucked.png",
+      "draft_sleep_tucked.png",
+      "draft_sleep_tucked.png",
+      "draft_sleep_tucked.png"
+    ],
+    "wake_short": [
+      "draft_sleep_curl.png",
+      "draft_lie_down.png",
+      "draft_wake_one_eye.png",
+      "idle.png"
+    ],
+    "wake_early": [
+      "draft_blink_closed.png",
+      "draft_wake_one_eye.png",
+      "idle.png"
+    ],
+    "idle_pet_head": [
+      "draft_blink_half.png",
+      "draft_pet_happy.png",
+      "draft_pet_happy.png",
+      "draft_blink_half.png",
+      "idle.png"
+    ],
+    "settling_pet": [
+      "draft_lie_down.png",
+      "draft_wake_one_eye.png",
+      "draft_lie_down.png",
+      "draft_sleep_curl.png"
+    ],
+    "pet_me": [
+      "idle.png",
+      "idle.png",
+      "draft_blink_half.png",
+      "draft_beg_eyes.png",
+      "draft_beg_eyes.png",
+      "draft_beg_eyes.png",
+      "draft_beg_eyes.png",
+      "draft_beg_eyes.png"
+    ],
+    "pet_me_happy": [
+      "draft_blink_half.png",
+      "draft_pet_happy.png",
+      "draft_pet_happy.png",
+      "draft_blink_half.png",
+      "idle.png"
+    ],
+    "beg_yields_to_typing": [
+      "draft_beg_eyes.png",
+      "draft_blink_half.png",
+      "draft_blink_half.png",
+      "idle.png"
+    ]
+  }
 }

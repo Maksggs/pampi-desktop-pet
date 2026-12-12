@@ -35,7 +35,7 @@ class SpriteBank:
     clips: dict[str, tuple[QImage, ...]]
 
     @classmethod
-    def load(cls) -> SpriteBank:
+    def load(cls, *, drafts: bool = False) -> SpriteBank:
         root = files("pampi").joinpath("assets")
 
         def read(name: str) -> QImage:
@@ -48,9 +48,12 @@ class SpriteBank:
             raise ValueError("unsupported source sprite manifest")
         reference = read(doc["reference"])
         reference_palette = palette(reference)
+        preview = doc.get('draft_clips', {})
+        if not isinstance(preview, dict) or set(preview) & set(doc['clips']):
+            raise ValueError('invalid draft clip list')
         clips = {}
         cache = {doc["reference"]: reference}
-        for tag, names in doc["clips"].items():
+        for tag, names in (doc["clips"] | preview).items():
             if tag not in CLIPS or not isinstance(names, list) or len(names) != len(CLIPS[tag].frames):
                 raise ValueError(f"{tag}: missing or mismatched authored frames")
             frames = []
@@ -64,7 +67,7 @@ class SpriteBank:
                     cache[name] = im
                 frames.append(cache[name])
             clips[tag] = tuple(frames)
-        return cls(reference, clips)
+        return cls(reference, clips if drafts else {tag: frames for tag, frames in clips.items() if tag not in preview})
 
     def image_for(self, clip: str, frame: int) -> QImage:
         # Missing artwork is a source-preview fallback, not an implemented visual clip.

@@ -26,3 +26,9 @@ claim that the underlying platform safely routes all pointer events.
 - The frozen bundle is a local verification artifact, not a clean-system install test and not a release. X11 was not verified; this host is missing libxcb-cursor.so.0 for the xcb plugin.
 - The CI workflow describes three candidates; it has not yet run remotely. The workflow publishes temporary CI artifacts only, not GitHub Releases.
 - The approved 256×256 reference is the only authored asset in the manifest at this point. Logical blink/sleep/petting behavior is tested; their additional artwork is not yet implemented. The loader rejects source frames larger/smaller than 256×256 and colors outside the common 16-RGBA reference palette.
+
+Art studies: `--draft-art` enables nine provisional pose exports, all
+256×256 RGBA and checked against the exact shared reference palette.
+These are pose studies with reused frames, not a finished production sheet.
+Compare the original silhouette and shared paw support at the real scale before
+promoting them to default clips. The normal mode still uses the approved reference.

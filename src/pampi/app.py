@@ -18,6 +18,7 @@ from .ui_qt import PetWindow
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Pampi desktop pet")
     parser.add_argument("--probe-overlay", action="store_true", help="Opt in to a local window experiment")
+    parser.add_argument("--draft-art", action="store_true", help="Opt in to provisional sprite studies")
     parser.add_argument("--smoke", action="store_true", help="Render one frame and exit")
     args = parser.parse_args(argv)
     app = QApplication([sys.argv[0]])
@@ -25,7 +26,7 @@ def main(argv: list[str] | None = None) -> int:
     app.setOrganizationName("Pampi")
     qpa = app.platformName()
     mode = window_mode(qpa, probe=args.probe_overlay)
-    bank = SpriteBank.load()
+    bank = SpriteBank.load(drafts=args.draft_art)
     if args.smoke:
         window = PetWindow(bank.reference, mode)
         window.show()
@@ -35,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps({"qpa": qpa, "session": os.environ.get("XDG_SESSION_TYPE"),
                               "mode": mode.label, "sprite": [bank.reference.width(), bank.reference.height()],
                               "rendered": [img.width(), img.height()],
-                              "authored_clips": sorted(bank.clips)}))
+                              "enabled_clips": sorted(bank.clips), "draft_art": args.draft_art}))
             app.exit(int(img.isNull()))
         QTimer.singleShot(100, finish)
         return app.exec()
