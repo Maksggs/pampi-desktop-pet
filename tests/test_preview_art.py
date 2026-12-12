@@ -208,3 +208,38 @@ class PreviewArtTests(unittest.TestCase):
             for pose, frame in zip(poses, frames):
                 y = frame.origin_for(pose.motion.ground_x, 162, 128)[1]
                 self.assertEqual(y + frame.anchor[1] / 2, 162)
+
+    def test_pounce_withdraw_and_quiet_landing_reuse_grounded_right_poses(self):
+        from pampi.atlas import load_draft_atlas
+
+        atlas = load_draft_atlas(self.bank.reference)
+        art = PreviewArt(self.bank, atlas)
+        pounce = atlas.animation("pounce", "right").frames
+        for at, index in ((50, 0), (150, 1)):
+            with self.subTest(at=at):
+                g = Game(64, 446, 130)
+                g.set_enabled(True, 0)
+                g.request_jump(0)
+                self.assertIs(art.choose(g.advance(at)), pounce[index])
+                g.cancel_jump(at)
+                self.assertIs(art.choose(g.advance(at)), pounce[index])
+                self.assertIs(art.choose(g.advance(at + 100)), pounce[0])
+                self.assertIs(art.choose(g.advance(at + 200)).image, self.bank.reference)
+        g = Game(64, 446, 130)
+        g.set_enabled(True, 0)
+        g.request_jump(0)
+        self.assertIs(art.choose(g.set_quiet(True, 270)), pounce[2])
+        self.assertIs(art.choose(g.advance(599)), pounce[5])
+        self.assertIs(art.choose(g.advance(600)), pounce[5])
+        self.assertIs(art.choose(g.advance(690)), pounce[0])
+        self.assertIs(art.choose(g.advance(780)).image, self.bank.reference)
+
+    def test_pounce_withdraw_never_uses_right_art_on_left(self):
+        from pampi.atlas import load_draft_atlas
+
+        art = PreviewArt(self.bank, load_draft_atlas(self.bank.reference))
+        self.game.motion.facing = -1
+        self.game.request_jump(0)
+        self.game.cancel_jump(150)
+        for t in (150, 250, 350):
+            self.assertIs(art.choose(self.game.advance(t)).image, self.bank.reference)

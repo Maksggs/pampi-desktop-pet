@@ -4,7 +4,7 @@ from PySide6.QtGui import QImage
 from .animation import FRAME_SIDE, SpriteBank
 from .atlas import Atlas, Frame
 from .game import GamePose
-from .jump import JumpPhase
+from .jump import JumpPhase, JumpPose
 from .motion import MotionPose, Phase
 
 MOTION = {
@@ -59,10 +59,8 @@ class PreviewArt:
         phase, index = pose.jump.phase, pose.jump.frame
         if phase in POUNCE:
             return self._indexed("pounce", facing, POUNCE[phase] + index, 6)
-        if phase is JumpPhase.WITHDRAW:
-            return self._indexed("cancel_pounce", facing, index, 3)
-        if phase is JumpPhase.QUIET_SETTLE:
-            return self._indexed("celebrate_quiet", facing, index, 3)
+        if phase in (JumpPhase.WITHDRAW, JumpPhase.QUIET_SETTLE):
+            return self._jump_exit(pose.jump, facing)
         if pose.motion.phase is Phase.TURNING:
             return self._turn_frame(pose.motion, facing)
         if pose.motion.phase in MOTION:
@@ -104,6 +102,23 @@ class PreviewArt:
                 left=left, right=right, top=top, base_y=base_y, shift=shift,
             )
         return self.seated(self._ear_images[sleeping])
+
+    def _jump_exit(self, pose: JumpPose, facing: str) -> Frame:
+        if self.atlas is None:
+            return self.seated(self.bank.reference)
+        withdrawing = pose.phase is JumpPhase.WITHDRAW
+        custom = self.atlas.animation("cancel_pounce" if withdrawing else "celebrate_quiet", facing)
+        pounce = self.atlas.animation("pounce", facing)
+        source = pose.from_crouch if withdrawing else 5
+        if pose.frame == 0 and pounce is not None and len(pounce.frames) == 6 and source is not None:
+            return pounce.frames[source]
+        if custom is not None and len(custom.frames) == 3:
+            return custom.frames[pose.frame]
+        if pose.frame == 1 and pounce is not None and len(pounce.frames) == 6:
+            # Release the loaded crouch or residual landing compression using
+            # the already drawn raised pose, with the same ground anchor.
+            return pounce.frames[0]
+        return self.seated(self.bank.reference)
 
     def _turn_frame(self, motion: MotionPose, facing: str) -> Frame:
         if self.atlas is None or motion.turn_to is None:

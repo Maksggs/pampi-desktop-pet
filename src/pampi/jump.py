@@ -17,6 +17,7 @@ class JumpPose:
     phase: JumpPhase
     frame: int
     progress: float = 0.0
+    from_crouch: int | None = None
 
 
 class Jump:
@@ -32,6 +33,7 @@ class Jump:
         self.phase = JumpPhase.SITTING
         self.quiet = False
         self.now = self.started = 0
+        self._withdraw_from: int | None = None
 
     def _enter(self, phase: JumpPhase, at: int) -> None:
         self.phase, self.started = phase, at
@@ -50,7 +52,8 @@ class Jump:
             duration = self.phase_ends_at - self.started
             t = now - self.started
             if t < duration:
-                return JumpPose(self.phase, t // frame_ms, t / duration)
+                return JumpPose(self.phase, t // frame_ms, t / duration,
+                                self._withdraw_from if self.phase is JumpPhase.WITHDRAW else None)
             next_phase = {
                 JumpPhase.CROUCH: JumpPhase.AIRBORNE,
                 JumpPhase.AIRBORNE: JumpPhase.LANDING,
@@ -69,8 +72,9 @@ class Jump:
         return True
 
     def cancel(self, now: int) -> JumpPose:
-        self.advance(now)
+        pose = self.advance(now)
         if self.phase is JumpPhase.CROUCH:
+            self._withdraw_from = pose.frame
             self._enter(JumpPhase.WITHDRAW, now)
         return self.advance(now)
 

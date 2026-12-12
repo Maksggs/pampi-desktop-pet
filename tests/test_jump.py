@@ -32,3 +32,15 @@ class JumpTests(unittest.TestCase):
         self.assertFalse(jump.start(901, play_enabled=True))
         jump.set_quiet(False, 902)
         self.assertTrue(jump.start(903, play_enabled=True))
+
+    def test_withdraw_remembers_crouch_frame_without_resetting_on_repeat(self):
+        for at, index in ((50, 0), (150, 1)):
+            with self.subTest(at=at):
+                jump = Jump()
+                jump.start(0, play_enabled=True)
+                pose = jump.cancel(at)
+                self.assertEqual((pose.phase, pose.frame, pose.from_crouch),
+                                 (JumpPhase.WITHDRAW, 0, index))
+                pose = jump.cancel(at + 120)
+                self.assertEqual((pose.frame, pose.from_crouch), (1, index))
+                self.assertIsNone(jump.advance(at + 300).from_crouch)
