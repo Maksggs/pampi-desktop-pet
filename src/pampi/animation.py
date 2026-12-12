@@ -29,6 +29,21 @@ def palette(image: QImage) -> frozenset[int]:
     return pixels
 
 
+def _tail_lift(base: QImage, amplitude: int) -> QImage:
+    """Deform only the outer fringe, with no interpolation or new colors."""
+    source = base.convertToFormat(QImage.Format.Format_ARGB32)
+    image = source.copy()
+    for x in range(165, 211):
+        weight = min(1.0, (x - 164) / 30)
+        for y in range(148, 239):
+            # Leave contact pixels intact: the tail stays tucked at her feet.
+            grounded = min(1.0, (239 - y) / 14)
+            lift = round(amplitude * weight * grounded)
+            if lift:
+                image.setPixel(x, y, source.pixel(x, y + lift))
+    return image
+
+
 @dataclass
 class SpriteBank:
     reference: QImage
@@ -72,6 +87,10 @@ class SpriteBank:
             return result
 
         stable, studies = load_clips(doc["clips"]), load_clips(preview)
+        tail = {amount: _tail_lift(reference, amount) for amount in (2, 4, 6, 9)}
+        glance = _tail_lift(stable["blink"][0], 4)
+        stable["tail_flick"] = (reference, tail[2], tail[4], tail[6], tail[2], reference)
+        stable["idle_touch_tail"] = (tail[9], glance, tail[2], reference)
         return cls(reference, stable | studies if drafts else stable)
 
     def image_for(self, clip: str, frame: int) -> QImage:

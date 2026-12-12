@@ -115,3 +115,23 @@ class AskingPoseTests(unittest.TestCase):
         self.assertIs(reaction[0], request[-1])
         self.assertIs(reaction[-1], bank.reference)
         self.assertLessEqual(palette(request[-1]), palette(bank.reference))
+
+
+class TailPoseTests(unittest.TestCase):
+    def test_motion_keeps_body_ground_and_palette(self):
+        bank = SpriteBank.load()
+        flick = bank.clips["tail_flick"]
+        touch = bank.clips["idle_touch_tail"]
+        self.assertEqual((len(flick), len(touch)), (6, 4))
+        self.assertIs(flick[0], bank.reference)
+        self.assertIs(flick[-1], bank.reference)
+        self.assertIs(touch[-1], bank.reference)
+        source = bank.reference.convertToFormat(QImage.Format.Format_ARGB32)
+        snips = ((0, 0, 165, 256), (0, 239, 256, 17), (0, 0, 256, 148))
+        for frame in flick[1:-1]:
+            self.assertLessEqual(palette(frame), palette(source))
+            for x, y, w, h in snips:
+                self.assertEqual(frame.copy(x, y, w, h), source.copy(x, y, w, h))
+            self.assertNotEqual(frame, source)
+        self.assertNotEqual(touch[0], flick[3])
+        self.assertTrue(all(palette(frame) <= palette(source) for frame in touch))

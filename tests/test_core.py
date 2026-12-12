@@ -91,3 +91,29 @@ class PetTests(unittest.TestCase):
         pose = pet.handle(Event.PET_HEAD, 8400)
         self.assertEqual((pose.clip, pose.frame), ("pet_me_happy", 0))
         self.assertEqual(pet.pose(8950).clip, "idle")
+
+    def test_idle_tail_is_a_one_shot_that_yields_to_people_and_work(self):
+        for event, result in ((Event.PET_HEAD, "idle_pet_head"),
+                              (Event.PET_TAIL, "idle_touch_tail"),
+                              (Event.SLEEP, "fall_asleep"),
+                              (Event.TYPING_START, "idle")):
+            with self.subTest(event=event):
+                pet = Pet()
+                self.assertEqual(pet.pose(4300).clip, "blink")
+                self.assertEqual(pet.pose(7200).clip, "tail_flick")
+                self.assertEqual(pet.pose(7650).frame, 3)
+                self.assertEqual(pet.handle(event, 7700).clip, result)
+                if event == Event.TYPING_START:
+                    self.assertEqual(pet.handle(Event.PET_TAIL, 7750).clip, "idle")
+        pet = Pet()
+        pet.pose(4300)
+        self.assertEqual(pet.pose(7200).clip, "tail_flick")
+        self.assertEqual(pet.pose(8100).clip, "idle")
+
+    def test_tail_tap_does_not_restart_or_wake(self):
+        pet = Pet()
+        self.assertEqual(pet.handle(Event.PET_TAIL, 0).clip, "idle_touch_tail")
+        self.assertEqual(pet.handle(Event.PET_TAIL, 250).frame, 2)
+        self.assertEqual(pet.pose(400).clip, "idle")
+        pet = self.sleep()
+        self.assertEqual(pet.handle(Event.PET_TAIL, 1000).clip, "sleep")

@@ -43,6 +43,7 @@ class Clip:
 CLIPS: Final = {
     "idle": Clip((200,) * 6, True, None),
     "blink": Clip((70,) * 3),
+    "tail_flick": Clip((150,) * 6),
     "doze_sitting": Clip((150,) * 5, next_clip="fall_asleep"),
     "fall_asleep": Clip((150,) * 6, next_clip="sleep"),
     "sleep": Clip((350,) * 4, True, None),
@@ -75,12 +76,15 @@ class Pose:
 
 
 class Pet:
+    TAIL_INTERVAL_MS = 7_200
+
     def __init__(self, now: int = 0, *, auto_sleep_ms: int = 60_000):
         self.now = now
         self.clip = "idle"
         self.started = now
         self.last_contact = now
         self.next_blink = now + 4_300
+        self.next_tail = now + self.TAIL_INTERVAL_MS
         self.auto_sleep_ms = auto_sleep_ms
         self.sleep_started: int | None = None
         self.rest_lock_until = -1
@@ -128,6 +132,9 @@ class Pet:
             elif now >= self.next_blink:
                 self.next_blink = now + 4_300
                 self._play("blink", now)
+            elif now >= max(self.next_tail, self.last_contact + 2_200):
+                self.next_tail = now + self.TAIL_INTERVAL_MS
+                self._play("tail_flick", now)
 
     def pose(self, now: int) -> Pose:
         self._advance(now)
@@ -140,12 +147,13 @@ class Pet:
     def handle(self, event: Event, now: int) -> Pose:
         self._advance(now)
         if event is Event.HIDE:
-            if self.clip == "pet_hold":
+            if self.clip in ("pet_hold", "tail_flick", "idle_touch_tail"):
                 self._play("idle", now)
             self.visible = False
         elif event is Event.SHOW:
             self.visible = True
             self.last_contact = now
+            self.next_tail = now + self.TAIL_INTERVAL_MS
         elif event is Event.TYPING_START:
             self.typing = True
             self.last_contact = now
@@ -155,14 +163,17 @@ class Pet:
                 self._play("wake_early", now)
             elif self.clip == "pet_hold":
                 self._play("pet_release", now)
+            elif self.clip in ("tail_flick", "idle_touch_tail"):
+                self._play("idle", now)
         elif event is Event.TYPING_STOP:
             self.typing = False
             self.last_contact = now
+            self.next_tail = now + self.TAIL_INTERVAL_MS
         elif not self.visible:
             return self.pose(now)
         elif event is Event.SLEEP:
             self.last_contact = now
-            if self.clip in ("idle", "blink", "doze_sitting", "pet_me"):
+            if self.clip in ("idle", "blink", "tail_flick", "idle_touch_tail", "doze_sitting", "pet_me"):
                 self._play("fall_asleep", now)
         elif event is Event.WAKE:
             self.last_contact = now
@@ -177,7 +188,7 @@ class Pet:
                 self._play("wake_short" if elapsed < 30_000 else "stretch", now)
         elif event is Event.ASK_FOR_PETS:
             self.last_contact = now
-            if self.clip in ("idle", "blink") and not self.typing and now >= self.ask_again_at:
+            if self.clip in ("idle", "blink", "tail_flick") and not self.typing and now >= self.ask_again_at:
                 self.ask_again_at = now + 8000
                 self._play("pet_me", now)
         elif event is Event.HOVER_HEAD:
@@ -204,7 +215,11 @@ class Pet:
                 if now >= self.rest_lock_until:
                     self.rest_lock_until = now + 10_000
                     self._play("rest_no_petting", now)
-            elif self.clip in ("idle", "blink"):
+            elif self.clip in ("idle", "blink", "tail_flick") or (head and self.clip == "idle_touch_tail"):
+                if not head and self.typing:
+                    return self.pose(now)
                 name = ("pet_hold" if hold else "idle_pet_head") if head else "idle_touch_tail"
+                if not head:
+                    self.next_tail = now + self.TAIL_INTERVAL_MS
                 self._play(name, now)
         return self.pose(now)
