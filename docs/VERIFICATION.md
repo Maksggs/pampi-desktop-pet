@@ -78,3 +78,14 @@ PNG+JSON validator. The approved reference made a round trip through local
 Aseprite 1.3.18.6-dev and preserved its exact RGBA values. See
 [ATLAS.md](ATLAS.md) for export and coordinate conventions. 46 tests passed.
 A validated one-frame fixture does not fulfill R09's production artwork.
+
+## Virtual desktop policy
+
+R18/R19 (model only): with an injected confirmed workspace ID, a desktop
+change blocks hits immediately and settles only after 250 ms without a new
+candidate and after an optional compositor transition/overview has ended.
+The policy selects one arrival reaction, preserves the sleep state supplied
+by the host, waits for the current body action to settle, and falls back
+to ordinary visibility if the source disappears. Rapid A→B→C, cancelled
+swipe, pinned sleep, input lock through peek, and deleted home are covered
+by tests. This is not a native adapter; the ordinary window is unchanged.
