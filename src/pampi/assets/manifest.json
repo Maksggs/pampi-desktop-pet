@@ -13,6 +13,69 @@
       "pet_happy.png",
       "pet_happy.png",
       "idle.png"
+    ],
+    "doze_sitting": [
+      "idle.png",
+      "blink_half.png",
+      "blink_closed.png",
+      "blink_half.png",
+      "blink_half.png"
+    ],
+    "fall_asleep": [
+      "blink_half.png",
+      "blink_half.png",
+      "blink_closed.png",
+      "blink_closed.png",
+      "blink_closed.png",
+      "blink_closed.png"
+    ],
+    "sleep": [
+      "blink_closed.png",
+      "blink_closed.png",
+      "blink_closed.png",
+      "blink_closed.png"
+    ],
+    "sleep_tucked": [
+      "blink_closed.png",
+      "blink_closed.png",
+      "blink_closed.png",
+      "blink_closed.png"
+    ],
+    "wake_short": [
+      "blink_closed.png",
+      "blink_half.png",
+      "blink_half.png",
+      "idle.png"
+    ],
+    "wake_early": [
+      "blink_half.png",
+      "blink_half.png",
+      "idle.png"
+    ],
+    "stretch": [
+      "blink_closed.png",
+      "blink_closed.png",
+      "blink_half.png",
+      "blink_half.png",
+      "blink_half.png",
+      "idle.png",
+      "idle.png",
+      "idle.png"
+    ],
+    "settling_pet": [
+      "blink_closed.png",
+      "blink_half.png",
+      "blink_closed.png",
+      "blink_closed.png"
+    ],
+    "rest_no_petting": [
+      "blink_closed.png",
+      "blink_closed.png",
+      "blink_half.png",
+      "blink_half.png",
+      "blink_closed.png",
+      "blink_closed.png",
+      "blink_closed.png"
     ]
   },
   "draft_clips": {
@@ -81,6 +144,25 @@
       "draft_beg_eyes.png",
       "draft_blink_half.png",
       "draft_blink_half.png",
+      "idle.png"
+    ],
+    "rest_no_petting": [
+      "draft_sleep_curl.png",
+      "draft_sleep_curl.png",
+      "draft_sleep_curl.png",
+      "draft_sleep_tucked.png",
+      "draft_sleep_tucked.png",
+      "draft_sleep_tucked.png",
+      "draft_sleep_tucked.png"
+    ],
+    "stretch": [
+      "draft_sleep_curl.png",
+      "draft_sleep_curl.png",
+      "draft_lie_down.png",
+      "draft_lie_down.png",
+      "draft_wake_one_eye.png",
+      "draft_wake_one_eye.png",
+      "idle.png",
       "idle.png"
     ]
   }

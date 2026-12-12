@@ -132,3 +132,13 @@ click; cheek pixels return to idle when the five-frame reaction ends.
 This is the compact response, not the full planned head-tilt and holding
 animation. The ears, paws and tail remain unmodified. Only the approved
 palette is used; draft sleep and other full-body poses remain opt-in.
+
+## Compact seated sleep
+
+The normal build now shows eyes closing, a settled seated sleep pose and
+eyes reopening rather than displaying open eyes in an unwritten sleep clip.
+The logical sleep timer and its short/long wake branches are unchanged.
+Both use seated frames in the compact art set. This does not ship the
+full curled sleep, breathing animation or the planned full-body stretch;
+those studies remain behind `--draft-art`. The two art sets are validated
+against the same palette and may define distinct frames for a common tag.

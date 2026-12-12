@@ -11,14 +11,14 @@ class SourceSpriteTests(unittest.TestCase):
         bank = SpriteBank.load()
         self.assertEqual((bank.reference.width(), bank.reference.height()), (256, 256))
         self.assertLessEqual(len(palette(bank.reference)), 16)
-        self.assertEqual(bank.reference, bank.image_for("sleep", 3))
+        self.assertEqual(bank.reference, bank.image_for("idle", 3))
 
     def test_draft_clips_are_opt_in_and_share_approved_palette(self):
         default = SpriteBank.load()
         drafts = SpriteBank.load(drafts=True)
-        self.assertNotIn("sleep", default.clips)
+        self.assertNotIn("pet_me", default.clips)
         self.assertIn("blink", drafts.clips)
-        self.assertFalse(drafts.image_for("sleep", 0) == default.reference)
+        self.assertNotEqual(drafts.image_for("sleep", 0), default.image_for("sleep", 0))
         self.assertTrue(palette(drafts.image_for("sleep", 0)) <= palette(default.reference))
 
     def test_default_blink_only_edits_eye_zones_and_keeps_silhouette(self):
@@ -52,6 +52,18 @@ class SourceSpriteTests(unittest.TestCase):
             for x in range(256):
                 if bank.reference.pixel(x, y) != frames[1].pixel(x, y):
                     self.assertTrue(49 <= x <= 132 and 94 <= y <= 125)
+
+    def test_compact_sleep_loops_and_wakes_without_pose_jumps(self):
+        bank = SpriteBank.load()
+        sleep = bank.clips["sleep"]
+        closed = bank.image_for("blink", 1)
+        self.assertTrue(all(frame == closed for frame in sleep))
+        self.assertEqual(bank.clips["fall_asleep"][-1], sleep[0])
+        for wake in ("wake_short", "stretch"):
+            self.assertEqual(bank.clips[wake][0], sleep[0])
+            self.assertEqual(bank.clips[wake][-1], bank.reference)
+        self.assertEqual(bank.clips["settling_pet"][-1], sleep[0])
+        self.assertEqual(bank.clips["rest_no_petting"][-1], bank.clips["sleep_tucked"][0])
 
     def test_reject_wrong_size_and_missing_transparency(self):
         with self.assertRaises(ValueError):

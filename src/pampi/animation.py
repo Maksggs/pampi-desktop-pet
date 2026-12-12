@@ -48,26 +48,31 @@ class SpriteBank:
             raise ValueError("unsupported source sprite manifest")
         reference = read(doc["reference"])
         reference_palette = palette(reference)
-        preview = doc.get('draft_clips', {})
-        if not isinstance(preview, dict) or set(preview) & set(doc['clips']):
-            raise ValueError('invalid draft clip list')
-        clips = {}
+        preview = doc.get("draft_clips", {})
+        if not isinstance(preview, dict):
+            raise ValueError("invalid draft clip list")
         cache = {doc["reference"]: reference}
-        for tag, names in (doc["clips"] | preview).items():
-            if tag not in CLIPS or not isinstance(names, list) or len(names) != len(CLIPS[tag].frames):
-                raise ValueError(f"{tag}: missing or mismatched authored frames")
-            frames = []
-            for name in names:
-                if not isinstance(name, str):
-                    raise ValueError(f"{tag}: invalid frame name")
-                if name not in cache:
-                    im = read(name)
-                    if not palette(im) <= reference_palette:
-                        raise ValueError(f"{name}: color outside the approved palette")
-                    cache[name] = im
-                frames.append(cache[name])
-            clips[tag] = tuple(frames)
-        return cls(reference, clips if drafts else {tag: frames for tag, frames in clips.items() if tag not in preview})
+
+        def load_clips(entries):
+            result = {}
+            for tag, names in entries.items():
+                if tag not in CLIPS or not isinstance(names, list) or len(names) != len(CLIPS[tag].frames):
+                    raise ValueError(f"{tag}: missing or mismatched authored frames")
+                frames = []
+                for name in names:
+                    if not isinstance(name, str):
+                        raise ValueError(f"{tag}: invalid frame name")
+                    if name not in cache:
+                        im = read(name)
+                        if not palette(im) <= reference_palette:
+                            raise ValueError(f"{name}: color outside the approved palette")
+                        cache[name] = im
+                    frames.append(cache[name])
+                result[tag] = tuple(frames)
+            return result
+
+        stable, studies = load_clips(doc["clips"]), load_clips(preview)
+        return cls(reference, stable | studies if drafts else stable)
 
     def image_for(self, clip: str, frame: int) -> QImage:
         # Missing artwork is a source-preview fallback, not an implemented visual clip.
