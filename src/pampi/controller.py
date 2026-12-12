@@ -268,9 +268,13 @@ class Controller(QObject):
         if pose.clip not in self.bank.clips:
             pose = self.pet.pose(now)
         frame = self.bank.image_for(pose.clip, pose.frame)
-        key = frame.cacheKey(), self.window.width()
+        asleep = pose.clip in ("sleep", "sleep_tucked")
+        breath = (0, 1, 2, 1)[pose.frame] if asleep else 0
+        low_head = asleep or pose.clip == "rest_no_petting" or (
+            pose.clip == "fall_asleep" and pose.frame >= 2)
+        key = frame.cacheKey(), self.window.width(), breath, low_head
         if key != self.frame_key:
-            self.window.set_sprite(frame)
+            self.window.set_sprite(frame, vertical_inset=breath, low_head=low_head)
             self.frame_key = key
 
     def context_menu(self, point):

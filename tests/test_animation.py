@@ -18,7 +18,8 @@ class SourceSpriteTests(unittest.TestCase):
         drafts = SpriteBank.load(drafts=True)
         self.assertNotIn("pet_me", default.clips)
         self.assertIn("blink", drafts.clips)
-        self.assertNotEqual(drafts.image_for("sleep", 0), default.image_for("sleep", 0))
+        self.assertIn("pet_me", drafts.clips)
+        self.assertEqual(drafts.image_for("sleep", 0), default.image_for("sleep", 0))
         self.assertTrue(palette(drafts.image_for("sleep", 0)) <= palette(default.reference))
 
     def test_default_blink_only_edits_eye_zones_and_keeps_silhouette(self):
@@ -57,7 +58,11 @@ class SourceSpriteTests(unittest.TestCase):
         bank = SpriteBank.load()
         sleep = bank.clips["sleep"]
         closed = bank.image_for("blink", 1)
-        self.assertTrue(all(frame == closed for frame in sleep))
+        self.assertNotEqual(sleep[0], closed)
+        self.assertTrue(all(frame == sleep[0] for frame in sleep))
+        highest = lambda frame: next(y for y in range(frame.height()) if any(
+            frame.pixelColor(x, y).alpha() >= 128 for x in range(frame.width())))
+        self.assertGreater(highest(sleep[0]), highest(bank.reference) + 35)
         self.assertEqual(bank.clips["fall_asleep"][-1], sleep[0])
         for wake in ("wake_short", "stretch"):
             self.assertEqual(bank.clips[wake][0], sleep[0])

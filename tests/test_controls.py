@@ -207,3 +207,47 @@ class ControlTests(unittest.TestCase):
                 ctrl._shutdown()
                 ctrl.window.close()
                 ctrl.control.close()
+
+    def test_lying_sleep_breathes_without_shifting_floor_and_is_not_woken_by_touch(self):
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtTest import QTest
+        from pampi.core import Event
+
+        with TemporaryDirectory() as d:
+            ctrl = Controller(self.app, SpriteBank.load(), window_mode(self.app.platformName()),
+                              Path(d) / "settings.json")
+            ticks = [20]
+            ctrl.clock = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+            try:
+                ctrl.dispatch(Event.SLEEP)
+                ticks[0] = 920
+                ctrl.render()
+                start = ctrl.window.sprite
+                ticks[0] = 1620
+                ctrl.render()
+                breath = ctrl.window.sprite
+                self.assertNotEqual(start, breath)
+
+                def floor(img):
+                    return max(y for y in range(img.height())
+                               if any(img.pixelColor(x, y).alpha() >= 128 for x in range(img.width())))
+
+                self.assertEqual(floor(start), floor(breath))
+                height = ctrl.window.height()
+                head = next(QPoint(x, y) for y in range(height * 63 // 100, height * 81 // 100)
+                            for x in range(35, 100) if ctrl.window.area_at(x, y) == "head")
+                QTest.mouseClick(ctrl.window, Qt.MouseButton.LeftButton, pos=head)
+                self.assertEqual(ctrl.pet.clip, "rest_no_petting")
+                ticks[0] += 2000
+                ctrl.render()
+                self.assertEqual(ctrl.pet.clip, "sleep_tucked")
+                original_lock = ctrl.pet.rest_lock_until
+                ctrl.on_click("head")
+                self.assertEqual(ctrl.pet.rest_lock_until, original_lock)
+                self.assertEqual(ctrl.pet.clip, "sleep_tucked")
+                ctrl.dispatch(Event.WAKE)
+                self.assertEqual(ctrl.pet.clip, "wake_short")
+            finally:
+                ctrl._shutdown()
+                ctrl.window.close()
+                ctrl.control.close()

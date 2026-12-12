@@ -59,11 +59,19 @@ class PetWindow(QWidget):
         self._mask_key = None
         self.set_sprite(base)
 
-    def set_sprite(self, sprite: QImage) -> None:
-        self.sprite = sprite.scaled(self.size(), Qt.AspectRatioMode.IgnoreAspectRatio,
+    def set_sprite(self, sprite: QImage, *, vertical_inset: int = 0, low_head: bool = False) -> None:
+        inset = min(max(vertical_inset, 0), self.height() - 1)
+        self.low_head = low_head
+        self.sprite = sprite.scaled(self.width(), self.height() - inset, Qt.AspectRatioMode.IgnoreAspectRatio,
                                     Qt.TransformationMode.FastTransformation)
+        if inset:
+            canvas = QImage(self.size(), QImage.Format.Format_ARGB32)
+            canvas.fill(Qt.GlobalColor.transparent)
+            with QPainter(canvas) as painter:
+                painter.drawImage(0, inset, self.sprite)
+            self.sprite = canvas
         if self.mode.overlay:
-            key = sprite.cacheKey(), self.width()
+            key = sprite.cacheKey(), self.width(), inset
             if key != self._mask_key:
                 self.setMask(input_region(self.sprite))
                 self._mask_key = key
@@ -72,7 +80,10 @@ class PetWindow(QWidget):
     def area_at(self, x: int, y: int) -> str:
         if not self.sprite.valid(x, y) or self.sprite.pixelColor(x, y).alpha() < 24:
             return ""
-        if y * 100 < self.height() * 62:
+        if self.low_head:
+            if x * 100 <= self.width() * 60 and y * 100 < self.height() * 82:
+                return "head"
+        elif y * 100 < self.height() * 62:
             return "head"
         if x * 100 > self.width() * 57:
             return "tail"
