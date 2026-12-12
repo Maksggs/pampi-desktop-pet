@@ -171,7 +171,14 @@ class WorkScene:
         elif self.clip == "coding":
             self.exit_at = None
         elif self.clip == "browser_input" and source is not Source.BROWSER:
-            self._play("browser_blur", now)
+            frame = CLIPS["browser_input"].frame(now - self.started)
+            if frame == 0:
+                self._play(None, now)
+            else:
+                # A focus loss while leaning should restore from that pose,
+                # not briefly show an ear that never finished perking.
+                offset = CLIPS["browser_blur"].frames[0] if frame == 1 else 0
+                self._play("browser_blur", now - offset)
         if self.clip in ("coding_stop", "browser_blur"):
             if now - self.started >= CLIPS[self.clip].length:
                 self._play(None, now)

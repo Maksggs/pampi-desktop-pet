@@ -141,6 +141,17 @@
       "coding_pose_6.png",
       "coding_pose_6.png",
       "idle.png"
+    ],
+    "browser_input": [
+      "idle.png",
+      "coding_pose_6.png",
+      "browser_perk.png",
+      "browser_perk.png"
+    ],
+    "browser_blur": [
+      "browser_perk.png",
+      "coding_pose_6.png",
+      "idle.png"
     ]
   }
 }

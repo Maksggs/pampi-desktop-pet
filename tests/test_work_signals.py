@@ -127,3 +127,28 @@ class WorkDraftArtTests(unittest.TestCase):
         self.assertEqual((departing.clip, departing.frame), ("coding", 1))
         self.assertEqual(work.advance(280).clip, "coding_stop")
         self.assertEqual(work.advance(640).clip, "idle")
+
+    def test_browser_ear_does_not_repeat_or_pop_to_an_unseen_pose_on_blur(self):
+        from pampi.animation import SpriteBank, palette
+        from pampi.work_signals import WorkScene
+
+        bank = SpriteBank.load(drafts=True)
+        self.assertNotIn("browser_input", SpriteBank.load().clips)
+        enter, leave = bank.clips["browser_input"], bank.clips["browser_blur"]
+        self.assertIs(enter[0], bank.reference)
+        self.assertNotEqual(enter[2], enter[0])
+        self.assertNotEqual(enter[2], bank.clips["coding"][1])
+        self.assertLessEqual(palette(enter[2]), palette(bank.reference))
+        self.assertIs(leave[0], enter[-1])
+        self.assertIs(leave[-1], bank.reference)
+        for t, expected in ((50, ("idle", 0)), (150, ("browser_blur", 1)), (250, ("browser_blur", 0))):
+            work = WorkScene()
+            work.configure(Source.BROWSER, True, 0)
+            work.signal(Source.BROWSER, ACTIVE, 0)
+            pose = work.signal(Source.BROWSER, BLUR, t)
+            if t < 100:
+                self.assertEqual(pose.clip, expected[0])
+            else:
+                self.assertEqual((pose.clip, pose.frame), expected)
+                entry = 1 if t < 200 else 2
+                self.assertIs(leave[pose.frame], enter[entry])
