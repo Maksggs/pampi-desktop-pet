@@ -71,6 +71,23 @@ class SourceSpriteTests(unittest.TestCase):
         self.assertEqual(bank.clips["settling_pet"][-1], sleep[0])
         self.assertEqual(bank.clips["rest_no_petting"][-1], bank.clips["sleep_tucked"][0])
 
+    def test_long_stretch_uses_distinct_grounded_poses(self):
+        bank = SpriteBank.load()
+        frames = bank.clips["stretch"]
+        short_wake = bank.clips["wake_short"]
+        self.assertEqual(len(frames), 8)
+        self.assertTrue(all(frames[i] != frames[i + 1] for i in range(7)))
+        self.assertTrue(all(frame not in short_wake for frame in frames[1:-1]))
+        left_feet = []
+        for frame in frames:
+            self.assertLessEqual(palette(frame), palette(bank.reference))
+            footprint = [(x, y) for y in range(216, 256)
+                         for x in range(256)
+                         if frame.pixelColor(x, y).alpha() >= 217]
+            self.assertIn(max(y for _, y in footprint), range(242, 247))
+            left_feet.append(min(x for x, _ in footprint))
+        self.assertLess(left_feet[4] + 8, min(left_feet[0], left_feet[-1]))
+
     def test_reject_wrong_size_and_missing_transparency(self):
         with self.assertRaises(ValueError):
             palette(QImage(32, 32, QImage.Format.Format_ARGB32))

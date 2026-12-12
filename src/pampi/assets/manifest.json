@@ -54,12 +54,12 @@
     ],
     "stretch": [
       "sleep_curl.png",
-      "sleep_lower.png",
-      "sleep_lower.png",
-      "wake_one_eye.png",
-      "blink_half.png",
-      "idle.png",
-      "idle.png",
+      "stretch_1.png",
+      "stretch_2.png",
+      "stretch_3.png",
+      "stretch_4.png",
+      "stretch_5.png",
+      "stretch_6.png",
       "idle.png"
     ],
     "settling_pet": [
