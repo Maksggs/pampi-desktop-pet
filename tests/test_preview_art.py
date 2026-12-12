@@ -114,7 +114,7 @@ class PreviewArtTests(unittest.TestCase):
                         if any(frame.image.pixelColor(x, y).alpha() >= 128 for x in range(256)))
             self.assertLessEqual(abs(frame.anchor[1] - floor), 1)
 
-    def test_bundled_right_pounce_has_distinct_phases_and_left_has_no_mirror(self):
+    def test_bundled_pounce_has_distinct_phases_and_directional_drawing(self):
         from pampi.animation import palette
         from pampi.atlas import load_draft_atlas
 
@@ -132,7 +132,14 @@ class PreviewArtTests(unittest.TestCase):
         self.assertIs(art.choose(self.game.advance(610)).image, self.bank.reference)
         self.game.motion.facing = -1
         self.assertTrue(self.game.request_jump(620))
-        self.assertIs(art.choose(self.game.advance(840)).image, self.bank.reference)
+        left = [art.choose(self.game.advance(t)) for t in range(620, 1220, 100)]
+        self.assertEqual(left, list(atlas.animation("pounce", "left").frames))
+        self.assertEqual(len({bytes(frame.image.constBits()) for frame in left}), 6)
+        for right_frame, left_frame in zip(poses, left):
+            self.assertNotEqual(right_frame.image, left_frame.image)
+            self.assertEqual(right_frame.anchor, left_frame.anchor)
+            self.assertEqual(right_frame.support, left_frame.support)
+            self.assertLessEqual(palette(left_frame.image), palette(self.bank.reference))
 
 
     def test_workspace_ear_has_a_single_local_palette_preserving_change(self):
@@ -235,11 +242,30 @@ class PreviewArtTests(unittest.TestCase):
         self.assertIs(art.choose(g.advance(780)).image, self.bank.reference)
 
     def test_pounce_withdraw_never_uses_right_art_on_left(self):
-        from pampi.atlas import load_draft_atlas
+        from pampi.atlas import Atlas, load_draft_atlas
 
-        art = PreviewArt(self.bank, load_draft_atlas(self.bank.reference))
+        bundled = load_draft_atlas(self.bank.reference)
+        art = PreviewArt(self.bank, Atlas({("pounce", "right"): bundled.animation("pounce", "right")}))
         self.game.motion.facing = -1
         self.game.request_jump(0)
         self.game.cancel_jump(150)
         for t in (150, 250, 350):
             self.assertIs(art.choose(self.game.advance(t)).image, self.bank.reference)
+
+    def test_left_exit_reuses_left_crouch_and_landing(self):
+        from pampi.atlas import load_draft_atlas
+
+        atlas = load_draft_atlas(self.bank.reference)
+        art = PreviewArt(self.bank, atlas)
+        left = atlas.animation("pounce", "left").frames
+        game = self.game
+        game.motion.facing = -1
+        game.request_jump(0)
+        game.cancel_jump(150)
+        self.assertIs(art.choose(game.advance(150)), left[1])
+        self.assertIs(art.choose(game.advance(250)), left[0])
+        self.assertIs(art.choose(game.advance(350)).image, self.bank.reference)
+        game.request_jump(450)
+        game.set_quiet(True, 680)
+        self.assertIs(art.choose(game.advance(1050)), left[5])
+        self.assertIs(art.choose(game.advance(1140)), left[0])

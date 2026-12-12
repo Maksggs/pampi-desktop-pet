@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "clips": [
+    {
+      "tag": "pounce",
+      "facing": "left",
+      "loop": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            256,
+            256
+          ],
+          "duration_ms": 100,
+          "anchor": [
+            130,
+            244
+          ],
+          "support": "sit"
+        },
+        {
+          "rect": [
+            256,
+            0,
+            256,
+            256
+          ],
+          "duration_ms": 100,
+          "anchor": [
+            128,
+            244
+          ],
+          "support": "left_paw"
+        },
+        {
+          "rect": [
+            512,
+            0,
+            256,
+            256
+          ],
+          "duration_ms": 100,
+          "anchor": [
+            141,
+            244
+          ],
+          "support": "air"
+        },
+        {
+          "rect": [
+            0,
+            256,
+            256,
+            256
+          ],
+          "duration_ms": 100,
+          "anchor": [
+            148,
+            244
+          ],
+          "support": "air"
+        },
+        {
+          "rect": [
+            256,
+            256,
+            256,
+            256
+          ],
+          "duration_ms": 100,
+          "anchor": [
+            142,
+            244
+          ],
+          "support": "landing"
+        },
+        {
+          "rect": [
+            512,
+            256,
+            256,
+            256
+          ],
+          "duration_ms": 100,
+          "anchor": [
+            135,
+            244
+          ],
+          "support": "landing"
+        }
+      ]
+    }
+  ]
+}

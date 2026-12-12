@@ -72,7 +72,7 @@ def load_draft_atlas(reference: QImage) -> Atlas:
     root = files("pampi").joinpath("assets")
     clips = {}
     for stem in ("walk_right_draft", "walk_left_draft", "stand_sit_right_draft",
-                 "stand_sit_left_draft", "pounce_right_draft"):
+                 "stand_sit_left_draft", "pounce_right_draft", "pounce_left_draft"):
         sheet = QImage.fromData(root.joinpath(f"{stem}.png").read_bytes(), "PNG")
         document = json.loads(root.joinpath(f"{stem}.json").read_text(encoding="utf-8"))
         atlas = validate_atlas(sheet, document, reference)
