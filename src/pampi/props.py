@@ -3,6 +3,9 @@ from dataclasses import dataclass, replace
 from enum import Enum, auto
 
 
+HANDOFF_MS = 220
+
+
 class Kind(Enum):
     FOOTPRINT = auto()
     NOTE = auto()
@@ -25,6 +28,16 @@ class Prop:
     expires: int
     release_at: int | None = None
     requested: bool = False
+    handoff_start: int | None = None
+    handoff_progress: float = 0.0
+
+    def handoff_fraction(self, now: int) -> float:
+        if self.release_at is None:
+            return 0.0
+        start = (self.handoff_start if self.handoff_start is not None
+                 else self.release_at - HANDOFF_MS)
+        fraction = min(1.0, max(0.0, (now - start) / max(1, self.release_at - start)))
+        return self.handoff_progress + (1.0 - self.handoff_progress) * fraction
 
 
 class Props:
@@ -83,7 +96,7 @@ class Props:
         if (item is None or item.kind is not Kind.TOY or item.status is not Status.CARRIED
                 or item.release_at is not None or not 0 < delay < item.expires - self._now):
             return False
-        self._items[pid] = replace(item, x=x, release_at=self._now + delay)
+        self._items[pid] = replace(item, x=x, release_at=self._now + delay, handoff_start=self._now)
         return True
 
     def settle_toy(self, desk: str, x: float) -> None:
@@ -103,7 +116,9 @@ class Props:
         if (item is None or item.kind is not Kind.NOTE or item.status is not Status.CARRIED
                 or item.release_at is None or item.requested or delay <= 0):
             return False
-        self._items[pid] = replace(item, release_at=min(item.release_at, self._now + delay), requested=True)
+        self._items[pid] = replace(item, release_at=min(item.release_at, self._now + delay),
+                                   requested=True, handoff_start=self._now,
+                                   handoff_progress=item.handoff_fraction(self._now))
         return True
 
     def dismiss_note(self, pid: int, desk: str) -> bool:

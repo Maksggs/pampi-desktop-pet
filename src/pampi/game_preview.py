@@ -12,6 +12,7 @@ from .motion import Phase
 from .preview_art import PreviewArt, WORKSPACE_MS
 from .jump import JumpPhase
 from .gestures import Carry, Gesture, Press
+from .prop_art import ground_box, paint_prop, prop_box
 from .props import Kind, Status
 from .workspaces import Decision, Follow, Workspaces
 from .workspace_feed import Snapshot
@@ -196,23 +197,22 @@ class Stage(QWidget):
 
 
     def hit_box(self, x, kind):
-        dx = 14
-        return QRect(round(x) - dx, self.FLOOR - (18 if kind is Kind.NOTE else 12), 2 * dx, 20)
+        return ground_box(kind, x, self.FLOOR)
 
-    def _item_box(self, item):
-        if item.status is Status.CARRIED:
-            if item.kind is not Kind.TOY:
-                return None
-            x, y, _ = self._anchor()
-            return QRect(round(x) + 10, round(y) - 65, 20, 20)
-        if item.kind is Kind.FOOTPRINT:
-            return QRect(round(item.x) - 7, self.FLOOR + 3, 14, 12)
-        return self.hit_box(item.x, item.kind)
+    def _item_box(self, item, pet_box=None, now=None):
+        now = self.now.elapsed() if now is None else now
+        if pet_box is None:
+            _, pet_box = self._placed_frame(now)
+        return prop_box(item, pet_box, self.FLOOR, now)
 
     def _item_at(self, pos):
+        now = self.now.elapsed()
+        _, pet_box = self._placed_frame(now)
         for item in reversed(self._paint_order()):
-            box = self._item_box(item)
-            if box is not None and box.contains(pos):
+            # A carried letter cannot be opened, including on the way down.
+            if item.kind is Kind.NOTE and item.status is Status.CARRIED:
+                continue
+            if self._item_box(item, pet_box, now).contains(pos):
                 return item
         return None
 
@@ -228,9 +228,9 @@ class Stage(QWidget):
             y -= round(4 * p * (1 - p) * 35)
         return self.hunt.x_for(self.pose), y, None
 
-    def _placed_frame(self):
+    def _placed_frame(self, now=None):
         x, y, motion = self._anchor()
-        now = self.now.elapsed()
+        now = self.now.elapsed() if now is None else now
         reaction = ((self.workspace_reaction, now - self._reaction_start)
                     if self.workspace_reaction is not None else None)
         if reaction is None and self.note_cue is not None and self.game.ready:
@@ -315,22 +315,13 @@ class Stage(QWidget):
             painter.setPen(colors.text().color())
             painter.drawText(16, 20, "Пампи вне видимого стола или идёт переход.")
             return
-        x, _, motion = self._anchor()
-        x = round(x)
-        frame, box = self._placed_frame()
-        painter.drawImage(box, frame.image)
+        _, _, motion = self._anchor()
+        now = self.now.elapsed()
+        frame, pet_box = self._placed_frame(now)
+        painter.drawImage(pet_box, frame.image)
         painter.setPen(colors.text().color())
         for item in self._paint_order():
-            box = self._item_box(item)
-            if box is None:
-                painter.drawText(x + 24, self.FLOOR - 53, "✉")
-                continue
-            if item.kind is not Kind.FOOTPRINT:
-                painter.fillRect(box, colors.alternateBase())
-            label = {Kind.FOOTPRINT: "×" if item.status is Status.OPEN else "•",
-                     Kind.NOTE: "▤" if item.status is Status.OPEN else "✉",
-                     Kind.TOY: "●"}[item.kind]
-            painter.drawText(box, Qt.AlignmentFlag.AlignCenter, label)
+            paint_prop(painter, item, self._item_box(item, pet_box, now), now)
         holding = self.press is not None and self.press.kind is Gesture.HOLD
         action = "быстрый шаг" if pose.motion.fast else pose.action
         painter.drawText(16, 20, motion or self.WORKSPACE_CAPTION.get(self.workspace_reaction)
