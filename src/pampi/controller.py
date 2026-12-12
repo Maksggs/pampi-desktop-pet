@@ -66,6 +66,7 @@ class Controller(QObject):
             self.tray_menu = QMenu()
             self.tray_menu.addAction("Показать Пампи", self.show)
             self._game_actions(self.tray_menu)
+            self._desk_actions(self.tray_menu.addMenu("Проба рабочих столов"))
             work_menu = self.tray_menu.addMenu("Рабочие реакции")
             work_menu.aboutToShow.connect(lambda: self._work_actions(work_menu))
             self.tray_menu.addAction("Закрыть Пампи", self.quit)
@@ -142,7 +143,12 @@ class Controller(QObject):
         menu.addAction("Пробная игровая сцена", self.open_game)
         menu.addAction("Пробная сцена с черновыми анимациями", lambda: self.open_game(drafts=True))
 
-    def open_game(self, *, drafts: bool = False):
+    def _desk_actions(self, menu: QMenu):
+        menu.addAction("Симулятор A / B / C", lambda: self.open_game(workspaces="simulated"))
+        if sys.platform.startswith("linux"):
+            menu.addAction("GNOME, если источник доступен", lambda: self.open_game(workspaces="gnome"))
+
+    def open_game(self, *, drafts: bool = False, workspaces: str | None = None):
         if self.exiting:
             return
         if self.preview is not None:
@@ -157,7 +163,9 @@ class Controller(QObject):
 
                 bank = SpriteBank.load(drafts=True)
                 atlas = load_draft_atlas(bank.reference)
-            preview = Preview(bank, atlas=atlas, return_to_pet=True)
+            preview = Preview(bank, atlas=atlas, return_to_pet=True,
+                              simulate_workspaces=workspaces == "simulated",
+                              gnome_workspaces=workspaces == "gnome")
         except (OSError, ValueError):
             QMessageBox.warning(self.window, "Пампи", "Не удалось открыть ресурсы пробной сцены.")
             return
@@ -278,6 +286,7 @@ class Controller(QObject):
             entry.setChecked(size == self.prefs.size)
         menu.addSeparator()
         self._game_actions(menu)
+        self._desk_actions(menu.addMenu("Проба рабочих столов"))
         self._work_actions(menu.addMenu("Рабочие реакции"))
         menu.addAction("Скрыть", self.hide)
         menu.addAction("Закрыть Пампи", self.quit)

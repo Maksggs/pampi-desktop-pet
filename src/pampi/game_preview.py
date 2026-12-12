@@ -1,5 +1,5 @@
 """Opt-in, self-contained sandbox. The OS sees one ordinary, fixed-size window."""
-from PySide6.QtCore import QEvent, QElapsedTimer, QRect, Signal, Qt, QTimer
+from PySide6.QtCore import QEvent, QElapsedTimer, QRect, QSignalBlocker, Signal, Qt, QTimer
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
@@ -12,7 +12,7 @@ from .preview_art import PreviewArt
 from .jump import JumpPhase
 from .gestures import Carry, Gesture, Press
 from .props import Kind, Status
-from .workspaces import Decision, Workspaces
+from .workspaces import Decision, Follow, Workspaces
 from .workspace_feed import Snapshot
 
 
@@ -20,12 +20,13 @@ class Stage(QWidget):
     FLOOR = 162
     SIDE = 128
 
-    def __init__(self, bank: SpriteBank, *, atlas: Atlas | None = None, simulate_workspaces: bool = False):
+    def __init__(self, bank: SpriteBank, *, atlas: Atlas | None = None,
+                 simulate_workspaces: bool = False, native_workspaces: bool = False):
         super().__init__()
         self.setFixedSize(510, 190)
         self.art = PreviewArt(bank, atlas)
         self._pet_started: int | None = None
-        self.game = Game(64, 446, 130)
+        self.game = Game(64, 446, 130, desk="fallback" if native_workspaces else "preview")
         self.game.set_enabled(True, 0)
         self.hunt = Hunt()
         self._miss_until = 0
@@ -37,14 +38,14 @@ class Stage(QWidget):
         self.background_press = False
         self.item_press = None
         self.carry: Carry | None = None
-        self.workspaces = Workspaces() if simulate_workspaces else None
+        self.workspaces = Workspaces() if simulate_workspaces or native_workspaces else None
         self.workspace_view = Decision(True, True, None)
         self.workspace_sleeping = False
         self.workspace_reaction: str | None = None
         self._reaction_until = 0
         self._reaction_start = 0
         self.native_workspace = None
-        if self.workspaces:
+        if simulate_workspaces:
             self.workspaces.attach("A", 0)
             self.pose = self.game.move_workspace("A", 0)
 
@@ -373,7 +374,8 @@ class Preview(QWidget):
                  return_to_pet: bool = False):
         super().__init__()
         self.setWindowTitle("Пампи · пробная сцена")
-        self.stage = Stage(bank, atlas=atlas, simulate_workspaces=simulate_workspaces or gnome_workspaces)
+        self.stage = Stage(bank, atlas=atlas, simulate_workspaces=simulate_workspaces,
+                           native_workspaces=gnome_workspaces)
         self.workspace_source = None
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("ЛКМ: идти или выбрать предмет. ПКМ по записке: убрать."))
@@ -411,11 +413,8 @@ class Preview(QWidget):
                     self.pin_button = toggle
                 desks.addWidget(toggle)
         if gnome_workspaces:
-            from .workspace_dbus import WorkspaceSource
-
-            self.stage.receive_workspace(None)
-            self.workspace_source = WorkspaceSource(self.stage.receive_workspace, parent=self)
-            layout.addWidget(QLabel("GNOME: источник столов опционален. Без него работает обычная сцена."))
+            self.workspace_status = QLabel()
+            layout.addWidget(self.workspace_status)
             desks = QHBoxLayout()
             layout.addLayout(desks)
             self.pin_button = QCheckBox("Закрепить (проба)")
@@ -424,6 +423,14 @@ class Preview(QWidget):
             asleep.toggled.connect(self._sleep)
             desks.addWidget(self.pin_button)
             desks.addWidget(asleep)
+            self._workspace_snapshot(None)
+            try:
+                from .workspace_dbus import WorkspaceSource
+            except ImportError:
+                self.workspace_status.setText("GNOME: QtDBus недоступен. Обычная сцена.")
+            else:
+                self.workspace_source = WorkspaceSource(self._workspace_snapshot, parent=self)
+                self.workspace_source.query()
         if return_to_pet:
             back = QPushButton("Вернуться к Пампи")
             back.clicked.connect(self.close)
@@ -441,6 +448,14 @@ class Preview(QWidget):
             if self.workspace_source is not None:
                 self.workspace_source.close()
             self.closed.emit()
+
+    def _workspace_snapshot(self, snapshot: Snapshot | None):
+        self.stage.receive_workspace(snapshot)
+        self.workspace_status.setText("GNOME: подтверждены рабочие столы."
+                                      if snapshot else "GNOME: нет источника. Обычная сцена.")
+        self.pin_button.setEnabled(snapshot is not None)
+        with QSignalBlocker(self.pin_button):
+            self.pin_button.setChecked(self.stage.workspaces.mode is Follow.PINNED)
 
     def _pin(self, enabled):
         if not self.stage.simulate_pin(enabled):
