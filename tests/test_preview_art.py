@@ -157,3 +157,32 @@ class PreviewArtTests(unittest.TestCase):
                 self.assertEqual(choose(3 * duration), base)
                 self.assertIs(choose(duration, not sleeping).image,
                               art.choose(pose, sleeping=not sleeping).image)
+
+    def test_left_rise_and_sit_link_to_seated_pose_and_left_stride(self):
+        from PySide6.QtGui import QImage
+        from pampi.atlas import load_draft_atlas
+
+        atlas = load_draft_atlas(self.bank.reference)
+        art = PreviewArt(self.bank, atlas)
+        game = Game(64, 446, 146)
+        game.set_enabled(True, 0)
+        game.walk_to(130, 10)
+        rising = [art.choose(game.advance(t)) for t in (10, 110, 210, 310)]
+        self.assertEqual(rising, list(atlas.animation("stand_up", "left").frames))
+        walk = art.choose(game.advance(410))
+        self.assertIs(walk, atlas.animation("walk", "left").frames[0])
+        stopping = [art.choose(game.advance(t)) for t in (810, 920, 1030, 1140)]
+        self.assertEqual(stopping, list(atlas.animation("stop_and_sit", "left").frames))
+        normal = art.seated(self.bank.reference)
+        rgba = QImage.Format.Format_ARGB32
+        for endpoint in (rising[0], stopping[-1]):
+            self.assertEqual(endpoint.anchor, normal.anchor)
+            self.assertEqual(endpoint.image.convertToFormat(rgba), normal.image.convertToFormat(rgba))
+        self.assertIs(art.choose(game.advance(1250)).image, self.bank.reference)
+        for tag, frames in (("stand_up", rising), ("stop_and_sit", stopping)):
+            self.assertEqual(len({bytes(f.image.constBits()) for f in frames}), 4)
+            self.assertNotEqual(frames[1].image, atlas.animation(tag, "right").frames[1].image)
+            for frame in frames:
+                floor = max(y for y in range(230, 256)
+                            if any(frame.image.pixelColor(x, y).alpha() >= 128 for x in range(256)))
+                self.assertLessEqual(abs(frame.anchor[1] - floor), 1)
