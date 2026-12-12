@@ -1,0 +1,89 @@
+"""Portable provenance and discovered upstream notices for test bundles."""
+from importlib.metadata import distribution
+import json
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tomllib
+
+
+APP = {"Linux": "Pampi/_internal/pampi-build", "Windows": "Pampi/_internal/pampi-build",
+       "Darwin": "Pampi.app/Contents/Resources/pampi-build"}
+DEPENDENCIES = ("PySide6-Essentials", "shiboken6", "PyInstaller")
+NOTICE_NAMES = ("license", "copying", "notice", "copyright")
+
+
+def _version(package):
+    return distribution(package).version
+
+
+def _notice_from_distribution(package, destination):
+    dist = distribution(package)
+    paths = []
+    for entry in dist.files or ():
+        if not (entry.name.lower().startswith(NOTICE_NAMES)
+                and any(part.endswith(".dist-info") for part in entry.parts)):
+            continue
+        source = dist.locate_file(entry)
+        if source.is_file():
+            target = destination / (package + "-" + entry.name)
+            if not target.exists():
+                shutil.copyfile(source, target)
+                paths.append(target.name)
+    return sorted(paths)
+
+
+def stage_info(root: Path, destination: Path, system: str) -> dict:
+    version = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+    if not re.fullmatch(r"[a-f0-9]{40,64}", commit):
+        raise ValueError("could not identify source commit")
+    clean = not subprocess.check_output(["git", "status", "--porcelain"], cwd=root, text=True).strip()
+    info = {"schema": 1, "project": "pampi-desktop-pet", "version": version,
+            "commit": commit, "source_clean": clean, "tier": "test",
+            "system": system, "architecture": platform.machine().lower(),
+            "python": platform.python_version(),
+            "dependencies": {package: _version(package) for package in DEPENDENCIES}}
+    if system == "Linux":
+        try:
+            release = platform.freedesktop_os_release()
+            info["distribution"] = {key.lower(): release[key] for key in ("ID", "VERSION_ID") if key in release}
+        except OSError:
+            pass
+    notices = destination / "notices"
+    notices.mkdir(parents=True)
+    found = {package: _notice_from_distribution(package, notices) for package in DEPENDENCIES}
+    cpython = Path(sys.base_prefix) / "LICENSE.txt"
+    if not cpython.is_file() and system == "Linux":
+        major, minor = sys.version_info[:2]
+        cpython = Path(f"/usr/share/doc/libpython{major}.{minor}-stdlib/copyright")
+    found["CPython"] = []
+    if cpython.is_file():
+        name = "CPython-" + cpython.name
+        shutil.copyfile(cpython, notices / name)
+        found["CPython"].append(name)
+    info["included_notices"] = {k: v for k, v in found.items() if v}
+    info["notice_coverage"] = "discovered provider notices only; not a redistribution approval"
+    (destination / "BUILD_INFO.json").write_text(json.dumps(info, indent=2, sort_keys=True) + "\n",
+                                                encoding="utf-8")
+    return info
+
+
+def bundle_info(bundle: Path, system: str) -> dict:
+    metadata = bundle / APP[system]
+    data = json.loads((metadata / "BUILD_INFO.json").read_text(encoding="utf-8"))
+    required = ("version", "architecture", "python")
+    if (data.get("schema") != 1 or data.get("tier") != "test" or data.get("system") != system
+            or data.get("project") != "pampi-desktop-pet"
+            or not re.fullmatch(r"[a-f0-9]{40,64}", data.get("commit", ""))
+            or any(not isinstance(data.get(k), str) or not data[k] for k in required)
+            or set(data.get("dependencies", {})) != set(DEPENDENCIES)):
+        raise ValueError("invalid test bundle metadata")
+    for filenames in data["included_notices"].values():
+        for name in filenames:
+            if not re.fullmatch(r"[A-Za-z0-9._-]+", name) or not (metadata / "notices" / name).is_file():
+                raise ValueError("missing or invalid included notice")
+    return data

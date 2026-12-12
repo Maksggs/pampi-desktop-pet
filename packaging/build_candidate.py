@@ -6,6 +6,8 @@ import platform
 import subprocess
 import sys
 
+from build_metadata import bundle_info, stage_info
+
 
 BINARIES = {
     "Darwin": "Pampi.app/Contents/MacOS/Pampi",
@@ -35,9 +37,12 @@ def main():
     if out.exists():
         parser.error("output already exists; choose an empty output path")
     out.mkdir(parents=True)
+    metadata = out / "metadata"
+    stage_info(root, metadata, system)
     package = [
         sys.executable, "-m", "PyInstaller", "--onedir", "--clean", "--noupx",
         "--name", "Pampi", "--collect-data", "pampi",
+        "--add-data", f"{metadata}:pampi-build",
         "--workpath", str(out / "build"), "--specpath", str(out / "build"),
         "--distpath", str(out / "bundle"),
     ]
@@ -48,6 +53,7 @@ def main():
         if platform.machine() == "arm64":
             package.extend(("--target-arch", "arm64"))
     subprocess.run(package + [str(root / "packaging/launcher.py")], cwd=root, check=True)
+    bundle_info(out / "bundle", system)
     smoke_bundle(out / "bundle", system)
     print(f"Verification bundle: {out / 'bundle'}")
 

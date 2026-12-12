@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 import zipfile
 
 from build_candidate import smoke_bundle
+from build_metadata import bundle_info
 
 TARGETS = {
     ("Linux", "x86_64"): ("linux-x64", ".tar.gz", "Pampi"),
@@ -65,9 +66,12 @@ def main():
     digest = archive.with_name(archive.name + ".sha256")
     if archive.exists() or digest.exists():
         parser.error("candidate archive or checksum already exists")
+    expected_info = bundle_info(bundle, system)
     # Verify a copy outside the checkout, in a path containing Unicode and spaces.
     with TemporaryDirectory(prefix="Pampi тест ") as scratch:
         create_and_unpack(system, bundle, bundle_name, archive, Path(scratch))
+        if bundle_info(Path(scratch), system) != expected_info:
+            raise RuntimeError("archive changed candidate metadata")
         smoke_bundle(Path(scratch), system)
     digest.write_bytes(f"{checksum(archive)}  {archive.name}\n".encode("ascii"))
     print(f"Verified extracted candidate: {archive}")

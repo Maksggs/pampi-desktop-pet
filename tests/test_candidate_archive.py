@@ -49,3 +49,30 @@ class CandidateArchiveTests(unittest.TestCase):
             unpacked = scratch / "Pampi"
             self.assertEqual((unpacked / "link").readlink(), Path("Pampi"))
             self.assertTrue((unpacked / "Pampi").stat().st_mode & 0o100)
+
+    def test_metadata_survives_windows_fixture_archive_without_leaking_checkout_path(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bundle = root / "bundle"
+            app = bundle / "Pampi"
+            checkout = Path(__file__).resolve().parents[1]
+            scripts = checkout / "packaging"
+            with patch.object(sys, "path", [str(scripts), *sys.path]):
+                metadata = runpy.run_path(str(scripts / "build_metadata.py"))
+            stage = app / "_internal/pampi-build"
+            info = metadata["stage_info"](checkout, stage, "Windows")
+            info_file = stage / "BUILD_INFO.json"
+            self.assertNotIn(str(checkout), info_file.read_text(encoding="utf-8"))
+            self.assertNotIn(str(root), info_file.read_text(encoding="utf-8"))
+            self.assertEqual(info["tier"], "test")
+            self.assertEqual(info["system"], "Windows")
+            self.assertIn("PyInstaller", info["dependencies"])
+            (app / "Pampi.exe").write_bytes(b"fixture")
+            scratch = root / "Unpacked Пампи"
+            self.script["create_and_unpack"]("Windows", bundle, "Pampi", root / "windows.zip", scratch)
+            self.assertEqual(metadata["bundle_info"](scratch, "Windows"), info)
+            with self.assertRaises((ValueError, FileNotFoundError)):
+                metadata["bundle_info"](scratch, "Darwin")
+            (scratch / "Pampi/_internal/pampi-build/BUILD_INFO.json").write_text("{}", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "metadata"):
+                metadata["bundle_info"](scratch, "Windows")

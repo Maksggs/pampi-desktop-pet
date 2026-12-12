@@ -19,6 +19,7 @@ tar -czf "$out/$archive" -C "$out/bundle" Pampi -C "$root/packaging" install_ubu
 clean=$(mktemp -d)
 trap 'rm -rf -- "$clean"' EXIT
 tar -xzf "$out/$archive" -C "$clean"
+diff -r "$out/bundle/Pampi/_internal/pampi-build" "$clean/Pampi/_internal/pampi-build"
 # No source checkout or Python on PATH for the frozen executable.
 (cd "$clean"; env -u PYTHONPATH PATH=/nonexistent QT_QPA_PLATFORM=offscreen ./Pampi/Pampi --workspace-preview --smoke)
 export XDG_DATA_HOME="$clean/Данные Пампи" XDG_CONFIG_HOME="$clean/config"
