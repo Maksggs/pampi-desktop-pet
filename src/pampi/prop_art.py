@@ -19,13 +19,13 @@ def ground_box(kind: Kind, x: float, floor: int) -> QRect:
     return QRect(round(x) - w // 2, floor - h + 1, w, h)
 
 
-def prop_box(item, pet_box: QRect, floor: int, now: int) -> QRect:
+def prop_box(item, pet_box: QRect, floor: int, now: int, *, mouth=(83, 132)) -> QRect:
     landing = ground_box(item.kind, item.x, floor)
     if item.status is not Status.CARRIED:
         return landing
     # Mouth attachment is scaled with the exact frame being drawn.
-    mouth_x = pet_box.x() + 83 * pet_box.width() / 256
-    mouth_y = pet_box.y() + 132 * pet_box.height() / 256
+    mouth_x = pet_box.x() + mouth[0] * pet_box.width() / 256
+    mouth_y = pet_box.y() + mouth[1] * pet_box.height() / 256
     progress = item.handoff_fraction(now)
     # Ease to the same box used at the moment ownership becomes on-ground.
     y_from = mouth_y - landing.height() * 0.2

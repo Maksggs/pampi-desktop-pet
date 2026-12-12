@@ -31,6 +31,13 @@ class Intent:
     valid_until: int
 
 
+@dataclass
+class Delivery:
+    pid: int
+    desk: str
+    requested: bool = False
+
+
 class Game:
     ATTENTION_MS = 2000
     ATTENTION_STALE_MS = 5000
@@ -45,6 +52,7 @@ class Game:
         self.typing = False
         self.queued: Intent | None = None
         self._toy_target: int | None = None
+        self._delivery: Delivery | None = None
         self.waiting_for_lift = False
         self._contacts: list[tuple[int, float]] = []
         self.motion.on_contact = self._record_contact
@@ -69,6 +77,18 @@ class Game:
                     and self.jump.phase is JumpPhase.SITTING and self.motion.x == item.x):
                 self.props.pickup_toy(item.id, self.desk)
                 self._toy_target = None
+        if delivery := self._delivery:
+            item = self.props.current(delivery.pid, delivery.desk)
+            if item is None or item.status is not Status.CARRIED:
+                self._delivery = None
+            elif (self.ready and delivery.desk == self.desk and item.release_at is None
+                  and self.motion.phase is Phase.SITTING and self.jump.phase is JumpPhase.SITTING):
+                distance = self.motion.x + 43
+                x = distance if distance <= self.motion.hi else max(self.motion.lo, self.motion.x - 43)
+                if not self.props.deliver_note(delivery.pid, delivery.desk, x,
+                                               delay=110 if delivery.requested else 220,
+                                               requested=delivery.requested):
+                    self._cancel_delivery()
         return self.props.visible_on(self.desk) if self.visible else ()
 
     @property
@@ -102,8 +122,16 @@ class Game:
                 pose = self._render(now)
         return pose
 
+    def _cancel_delivery(self):
+        if delivery := self._delivery:
+            item = self.props.current(delivery.pid, delivery.desk)
+            if item is not None and item.status is Status.CARRIED:
+                self.props.remove(delivery.pid, delivery.desk)
+            self._delivery = None
+
     def _stop_games(self, now: int, *, keep_carried: bool = False) -> None:
         self.props.advance(now)
+        self._cancel_delivery()
         self.queued = None
         self._toy_target = None
         self.waiting_for_lift = False
@@ -158,6 +186,7 @@ class Game:
         return self._render(now)
 
     def _move_to(self, x: float, now: int, pose: GamePose) -> None:
+        self._cancel_delivery()
         if pose.jump.phase is not JumpPhase.SITTING:
             self.jump.cancel(now)
             self.queued = Intent(x, self.desk, now + 1500)
@@ -168,7 +197,7 @@ class Game:
 
     def prepare_lift(self, now: int) -> bool:
         pose = self.advance(now)
-        if (not self.ready or pose.jump.phase is not JumpPhase.SITTING or
+        if (not self.ready or pose.jump.phase is not JumpPhase.SITTING or self._delivery is not None or
                 pose.action == "carrying" or pose.motion.phase not in
                 (Phase.WALKING, Phase.STANDING_PAUSE, Phase.SITTING)):
             return False
@@ -219,9 +248,32 @@ class Game:
         x = min(self.motion.hi, pose.motion.ground_x + 45)
         return self.props.add(Kind.NOTE, self.desk, x, ttl=20_000, carry_for=carry_for)
 
+    def deliver_note(self, now: int) -> int | None:
+        pose = self.advance(now)
+        if not self.ready or pose.action != "sitting" or self.waiting_for_lift:
+            return None
+        x = pose.motion.ground_x
+        distance = min(32, max(self.motion.hi - x, x - self.motion.lo))
+        target = x + distance if x + distance <= self.motion.hi else x - distance
+        pid = self.props.add(Kind.NOTE, self.desk, x, ttl=20_000, hold_note=True)
+        self._delivery = Delivery(pid, self.desk)
+        self.motion.walk_to(target, now)
+        return pid
+
     def place_carried_note(self, pid: int, now: int) -> bool:
         pose = self.advance(now)
-        return (self.ready and pose.action == "carrying"
+        if not self.ready:
+            return False
+        delivery = self._delivery
+        if delivery is not None and delivery.pid == pid and delivery.desk == self.desk:
+            item = self.props.current(pid, self.desk)
+            if item is None or delivery.requested:
+                return False
+            if item.release_at is None:
+                delivery.requested = True
+                self.motion.stop(now)  # finish the current contact before lowering the letter
+                return True
+        return (pose.action == "carrying"
                 and self.props.request_note_placement(pid, self.desk, delay=110))
 
     def toy(self, x: float, now: int) -> int | None:

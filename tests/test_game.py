@@ -235,3 +235,37 @@ class GameTests(unittest.TestCase):
         g.place_carried_note(second, 600)
         item, = g.set_quiet(True, 710).items
         self.assertEqual((item.id, item.status), (second, Status.ON_GROUND))
+
+    def test_delivery_keeps_one_note_until_a_grounded_handoff(self):
+        g = self.game
+        g.set_enabled(True, 0)
+        pid = g.deliver_note(0)
+        self.assertIsNotNone(pid)
+        self.assertIs(g.advance(450).motion.phase, Phase.WALKING)
+        self.assertFalse(g.click_item(pid, 450))
+        self.assertIs(g.advance(1200).motion.phase, Phase.SITTING_DOWN)
+        self.assertIs(g.props.current(pid, "A").status, Status.CARRIED)
+        g.advance(1640)
+        self.assertEqual(g.props.current(pid, "A").release_at, 1860)
+        poses = g.advance(1860).items
+        self.assertIn(pid, [p.id for p in poses])
+        self.assertIs(g.props.current(pid, "A").status, Status.ON_GROUND)
+        self.assertTrue(g.click_item(pid, 1861))
+        self.assertFalse(g.click_item(pid, 1862))
+
+    def test_delivery_click_waits_for_support_and_desk_departure_cancels(self):
+        g = self.game
+        g.set_enabled(True, 0)
+        pid = g.deliver_note(0)
+        self.assertTrue(g.place_carried_note(pid, 550))
+        self.assertFalse(g.place_carried_note(pid, 560))
+        self.assertIs(g.advance(799).motion.phase, Phase.WALKING)
+        contact = g.advance(800)
+        self.assertEqual(contact.motion.ground_x, 41)
+        self.assertIs(contact.motion.phase, Phase.SITTING_DOWN)
+        g.advance(1240)
+        self.assertEqual(g.props.current(pid, "A").release_at, 1350)
+        g.move_workspace("B", 1300)
+        g.advance(1600)
+        self.assertIsNone(g.props.current(pid, "B"))
+        self.assertIsNone(g.props.current(pid, "A"))

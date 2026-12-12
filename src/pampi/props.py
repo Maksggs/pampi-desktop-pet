@@ -61,7 +61,10 @@ class Props:
                 released.append(placed)
         return tuple(released)
 
-    def add(self, kind: Kind, desk: str, x: float, *, ttl: int, carry_for: int = 0) -> int:
+    def add(self, kind: Kind, desk: str, x: float, *, ttl: int, carry_for: int = 0,
+            hold_note: bool = False) -> int:
+        if hold_note and (kind is not Kind.NOTE or carry_for):
+            raise ValueError("only a travelling note can wait for an explicit handoff")
         if not 0 <= carry_for < ttl or (carry_for and kind is Kind.FOOTPRINT):
             raise ValueError("invalid lifetime or release time")
         if kind is not Kind.FOOTPRINT:
@@ -72,7 +75,7 @@ class Props:
         self._next_id += 1
         self._items[pid] = Prop(
             pid, kind, desk, x,
-            Status.CARRIED if carry_for else Status.ON_GROUND,
+            Status.CARRIED if carry_for or hold_note else Status.ON_GROUND,
             self._now + ttl, self._now + carry_for if carry_for else None,
         )
         return pid
@@ -109,6 +112,15 @@ class Props:
         if item is None or item.kind is not Kind.FOOTPRINT or item.status is not Status.ON_GROUND:
             return False
         self._items[pid] = replace(item, status=Status.OPEN)
+        return True
+
+    def deliver_note(self, pid: int, desk: str, x: float, *, delay: int, requested: bool) -> bool:
+        item = self.current(pid, desk)
+        if (item is None or item.kind is not Kind.NOTE or item.status is not Status.CARRIED
+                or item.release_at is not None or not 0 < delay < item.expires - self._now):
+            return False
+        self._items[pid] = replace(item, x=x, release_at=self._now + delay,
+                                   requested=requested, handoff_start=self._now)
         return True
 
     def request_note_placement(self, pid: int, desk: str, *, delay: int) -> bool:

@@ -522,3 +522,37 @@ class PreviewTests(unittest.TestCase):
         self.assertIs(stage.pose.motion.phase, Phase.WALKING)
         self.assertEqual(stage.game.motion.destination, target)
         self.assertIsNone(stage.trail_cue)
+
+    def test_note_button_starts_delivery_and_click_on_fox_does_not_open_it(self):
+        from PySide6.QtWidgets import QPushButton
+        from pampi.props import Kind, Status
+
+        app = QApplication.instance() or QApplication([])
+        window = Preview(SpriteBank.load())
+        self.addCleanup(window.close)
+        stage = window.stage
+        ticks = [0]
+        stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        button = next(b for b in window.findChildren(QPushButton) if b.text() == "Записка")
+        button.click()
+        ticks[0] = 550
+        stage.fresh()
+        note, = (p for p in stage.pose.items if p.kind is Kind.NOTE)
+        self.assertIs(stage.pose.motion.phase, Phase.WALKING)
+        self.assertIs(note.status, Status.CARRIED)
+        _, box = stage._placed_frame()
+        point = next(QPoint(x, y) for y in range(box.top(), box.bottom())
+                     for x in range(box.left(), box.right()) if stage._on_head(QPoint(x, y)))
+        QTest.mouseClick(stage, Qt.MouseButton.LeftButton, pos=point)
+        self.assertIsNone(stage.game.motion.destination)
+        self.assertIs(stage.game.props.current(note.id, stage.game.desk).status, Status.CARRIED)
+        ticks[0] = 800
+        stage.fresh()
+        ticks[0] = 1240
+        stage.fresh()
+        ticks[0] = 1350
+        stage.fresh()
+        ready = stage.game.props.current(note.id, stage.game.desk)
+        self.assertIs(ready.status, Status.ON_GROUND)
+        QTest.mouseClick(stage, Qt.MouseButton.LeftButton, pos=stage._item_box(ready).center())
+        self.assertIs(stage.game.props.current(note.id, stage.game.desk).status, Status.OPEN)

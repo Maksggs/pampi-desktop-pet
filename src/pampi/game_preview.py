@@ -95,6 +95,10 @@ class Stage(QWidget):
                 if tag == "delivery_click" and self.status == "Пампи кладёт записку.":
                     placed = any(p.kind is Kind.NOTE and p.status is Status.ON_GROUND for p in self.pose.items)
                     self.status = "Записка у лапок." if placed else ""
+        if self.status == "Пампи остановится и положит записку." and not any(
+                p.kind is Kind.NOTE and p.status is Status.CARRIED for p in self.pose.items):
+            self.status = ("Записка у лапок." if any(
+                p.kind is Kind.NOTE and p.status is Status.ON_GROUND for p in self.pose.items) else "")
         if self.trail_cue is not None and self._trail_visual(now) is None:
             self.trail_cue = None
             if self.status == self.TRAIL_STATUS:
@@ -209,11 +213,15 @@ class Stage(QWidget):
     def hit_box(self, x, kind):
         return ground_box(kind, x, self.FLOOR)
 
-    def _item_box(self, item, pet_box=None, now=None):
+    def _item_box(self, item, pet_box=None, now=None, *, pet_frame=None):
         now = self.now.elapsed() if now is None else now
         if pet_box is None:
-            _, pet_box = self._placed_frame(now)
-        return prop_box(item, pet_box, self.FLOOR, now)
+            pet_frame, pet_box = self._placed_frame(now)
+        mouth = (83, 132)
+        if item.kind is Kind.NOTE and item.status is Status.CARRIED and pet_frame is not None:
+            if pet_frame.support in ("left_paw", "right_paw"):
+                mouth = (198, 143) if self.pose.motion.facing == 1 else (61, 150)
+        return prop_box(item, pet_box, self.FLOOR, now, mouth=mouth)
 
     def _item_at(self, pos):
         now = self.now.elapsed()
@@ -353,7 +361,7 @@ class Stage(QWidget):
         painter.drawImage(pet_box, frame.image)
         painter.setPen(colors.text().color())
         for item in self._paint_order():
-            paint_prop(painter, item, self._item_box(item, pet_box, now), now)
+            paint_prop(painter, item, self._item_box(item, pet_box, now, pet_frame=frame), now)
         trail = self._trail_visual(now)
         if trail is not None and CLIPS["trail_click"].frame(trail[1]) == 2:
             paw_x = pet_box.x() + round(104 * pet_box.width() / FRAME_SIDE)
@@ -383,14 +391,13 @@ class Stage(QWidget):
             self.item_press = (button, item.id)
         elif button is Qt.MouseButton.LeftButton:
             if self._on_pet(pos):
-                if self.pose.action == "sitting":
+                carried_note = next((p for p in self.pose.items
+                                     if p.kind is Kind.NOTE and p.status is Status.CARRIED), None)
+                if carried_note is not None:
+                    self.note_press = (Press(pos.x(), pos.y(), self.now.elapsed()), carried_note.id)
+                elif self.pose.action == "sitting":
                     self.press = Press(pos.x(), pos.y(), self.now.elapsed())
                     self.status = ""
-                elif self.pose.action == "carrying":
-                    item = next((p for p in self.pose.items
-                                 if p.kind is Kind.NOTE and p.status is Status.CARRIED), None)
-                    if item is not None:
-                        self.note_press = (Press(pos.x(), pos.y(), self.now.elapsed()), item.id)
                 elif self.pose.motion.phase in (Phase.WALKING, Phase.STANDING_PAUSE):
                     self.walk_can_tap = self._on_head(pos)
                     self.walk_press = Press(pos.x(), pos.y(), self.now.elapsed())
@@ -484,8 +491,11 @@ class Stage(QWidget):
             if (press.release(pos.x(), pos.y(), now) is Gesture.CLICK
                     and self._on_pet(pos) and self._item_at(pos) is None
                     and self.game.place_carried_note(pid, now)):
-                self.status = "Пампи кладёт записку."
-                self.note_cue = ("delivery_click", now, 360)
+                if self.pose.motion.phase is Phase.SITTING:
+                    self.status = "Пампи кладёт записку."
+                    self.note_cue = ("delivery_click", now, 360)
+                else:
+                    self.status = "Пампи остановится и положит записку."
             event.accept()
             self.fresh()
             return
@@ -556,7 +566,7 @@ class Preview(QWidget):
         for caption, action in (
             ("Прыжок", lambda now: self.stage.game.request_jump(now)),
             ("Отменить прыжок", lambda now: self.stage.game.cancel_jump(now)),
-            ("Записка", lambda now: self.stage.game.note(now, carry_for=1000)),
+            ("Записка", self.stage.game.deliver_note),
             ("Игрушка", self._throw),
         ):
             button = QPushButton(caption)
