@@ -16,10 +16,27 @@ class SourceSpriteTests(unittest.TestCase):
     def test_draft_clips_are_opt_in_and_share_approved_palette(self):
         default = SpriteBank.load()
         drafts = SpriteBank.load(drafts=True)
-        self.assertNotIn("blink", default.clips)
+        self.assertNotIn("sleep", default.clips)
         self.assertIn("blink", drafts.clips)
         self.assertFalse(drafts.image_for("sleep", 0) == default.reference)
         self.assertTrue(palette(drafts.image_for("sleep", 0)) <= palette(default.reference))
+
+    def test_default_blink_only_edits_eye_zones_and_keeps_silhouette(self):
+        bank = SpriteBank.load()
+        half, closed, reopen = bank.clips["blink"]
+        self.assertEqual(half, reopen)
+        self.assertNotEqual(half, closed)
+        for frame in (half, closed):
+            self.assertNotEqual(bank.reference, frame)
+            self.assertLessEqual(palette(frame), palette(bank.reference))
+            for y in range(256):
+                for x in range(256):
+                    base = bank.reference.pixel(x, y)
+                    actual = frame.pixel(x, y)
+                    if base != actual:
+                        self.assertTrue(94 <= y <= 118 and (49 <= x <= 74 or 91 <= x <= 131))
+                        self.assertGreaterEqual(actual >> 24, 240)
+                        self.assertGreaterEqual(base >> 24, 240)
 
     def test_reject_wrong_size_and_missing_transparency(self):
         with self.assertRaises(ValueError):

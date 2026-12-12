@@ -1,13 +1,10 @@
 {
   "schema": 1,
   "reference": "idle.png",
-  "clips": {},
+  "clips": {
+    "blink": ["blink_half.png", "blink_closed.png", "blink_half.png"]
+  },
   "draft_clips": {
-    "blink": [
-      "draft_blink_half.png",
-      "draft_blink_closed.png",
-      "draft_blink_half.png"
-    ],
     "doze_sitting": [
       "idle.png",
       "draft_blink_half.png",

@@ -116,3 +116,11 @@ integrations to make this compact preview available. Keep unit/palette tests
 and smoke tests. Gate any public OS-specific release on clean installation,
 startup, focus, clicks, uninstall where applicable, and signature where
 required. Unsupported or unfinished optional features remain off.
+
+## First base animation: blink
+
+The default bank now uses an aligned three-frame blink (70 ms per frame).
+Only the two eye regions differ from idle: the accepted silhouette, nose,
+mouth, ears, body, paws and tail remain pixel-identical. Aligned eyelids
+were reviewed next to the base art and use its exact shared RGBA palette.
+The other visual studies are still behind `--draft-art`.
