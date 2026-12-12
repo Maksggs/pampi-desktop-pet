@@ -103,3 +103,16 @@ active workspace ID. [Mutter lists signals on Meta.WorkspaceManager](https://mut
 which [GNOME Shell extensions can access](https://gjs.guide/extensions/overview/architecture.html).
 No extension was installed or enabled and no native signal adapter has
 passed acceptance. Keep these functions off in the normal app.
+
+## Fast Ubuntu preview gate
+
+Build locally with `bash packaging/ubuntu_preview.sh`. On this Ubuntu 24.04.5
+x86-64 host, source e348f64 passed all 54 tests. The standalone archived
+binary, extracted outside the source checkout, rendered the basic window,
+draft art and workspace simulator on native Wayland with no Python command
+on its PATH. This is a local preview; the artifact is not a public release.
+Do not require multi-monitor, overlay, real desktop transitions or optional
+integrations to make this compact preview available. Keep unit/palette tests
+and smoke tests. Gate any public OS-specific release on clean installation,
+startup, focus, clicks, uninstall where applicable, and signature where
+required. Unsupported or unfinished optional features remain off.
