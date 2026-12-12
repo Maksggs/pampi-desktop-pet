@@ -359,3 +359,65 @@ class PreviewTests(unittest.TestCase):
         QTest.mouseClick(stage, Qt.MouseButton.RightButton, pos=stage._item_box(item).center())
         self.assertEqual(stage.note_cue[0], "delivery_dismiss")
         self.assertFalse(stage.pose.items)
+
+    def test_workspace_peek_only_at_safe_simulated_edge_and_once_for_last_desk(self):
+        app = QApplication.instance() or QApplication([])
+        window = Preview(SpriteBank.load(), simulate_workspaces=True)
+        self.addCleanup(window.close)
+        window.show()
+        app.processEvents()
+        stage = window.stage
+        ticks = [20]
+        stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        window._peek(True)
+        stage.game.motion.place_at_rest(stage.game.motion.lo + 8, 20)
+        stage.fresh()
+        start_box = stage._placed_frame()[1]
+        stage.simulate_desk("B")
+        ticks[0] = 100
+        stage.simulate_desk("C")
+        ticks[0] = 349
+        stage.fresh()
+        self.assertIsNone(stage.workspace_reaction)
+        self.assertFalse(stage.workspace_view.visible)
+        ticks[0] = 350
+        stage.fresh()
+        self.assertEqual(stage.game.desk, "C")
+        self.assertEqual(stage.workspace_reaction, "workspace_peek")
+        self.assertLess(stage._placed_frame()[1].x(), start_box.x())
+        self.assertFalse(stage.workspace_view.interactive)
+        ticks[0] = 800
+        stage.fresh()
+        self.assertTrue(stage.workspace_view.interactive)
+        self.assertEqual(stage._placed_frame()[1], start_box)
+        self.assertIsNone(stage.workspace_reaction)
+        stage.game.motion.place_at_rest(240, 800)
+        ticks[0] = 850
+        stage.simulate_desk("A")
+        ticks[0] = 1100
+        stage.fresh()
+        self.assertEqual(stage.workspace_reaction, "workspace_ear")
+
+    def test_workspace_pin_returns_to_sleep_without_starting_hunt(self):
+        app = QApplication.instance() or QApplication([])
+        window = Preview(SpriteBank.load(), simulate_workspaces=True)
+        self.addCleanup(window.close)
+        window.show()
+        app.processEvents()
+        stage = window.stage
+        ticks = [20]
+        stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        self.assertTrue(stage.simulate_pin(True))
+        window._sleep(True)
+        stage.simulate_desk("B")
+        ticks[0] = 300
+        stage.fresh()
+        self.assertFalse(stage.workspace_view.visible)
+        stage.simulate_desk("A")
+        ticks[0] = 550
+        stage.fresh()
+        self.assertTrue(stage.workspace_view.visible)
+        self.assertTrue(stage.workspace_sleeping)
+        self.assertEqual(stage.workspace_reaction, "workspace_sleep_return")
+        self.assertFalse(stage.game.ready)
+        self.assertIs(stage._placed_frame()[0].image, stage.art.bank.image_for("sleep", 0))

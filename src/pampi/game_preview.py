@@ -20,6 +20,11 @@ from .workspace_feed import Snapshot
 class Stage(QWidget):
     FLOOR = 162
     SIDE = 128
+    WORKSPACE_MS = {"workspace_ear": 300, "workspace_peek": 450,
+                    "workspace_sleep_return": 420}
+    WORKSPACE_CAPTION = {"workspace_ear": "Пампи заметила новый стол.",
+                         "workspace_peek": "Пампи появляется у края сцены.",
+                         "workspace_sleep_return": "Пампи всё ещё спит."}
 
     def __init__(self, bank: SpriteBank, *, atlas: Atlas | None = None,
                  simulate_workspaces: bool = False, native_workspaces: bool = False):
@@ -47,6 +52,9 @@ class Stage(QWidget):
         self.workspaces = Workspaces() if simulate_workspaces or native_workspaces else None
         self.workspace_view = Decision(True, True, None)
         self.workspace_sleeping = False
+        self.simulated_workspaces = simulate_workspaces
+        self.prefer_peek = False
+        self._peek_side = 0
         self.workspace_reaction: str | None = None
         self._reaction_until = 0
         self._reaction_start = 0
@@ -83,21 +91,40 @@ class Stage(QWidget):
                     self.status = "Записка у лапок." if placed else ""
         if self.workspaces:
             settled = self.carry is None and self.pose.action in ("sitting", "carrying")
+            edge = self._safe_peek_side()
             self.workspace_view = result = self.workspaces.tick(
                 now, sleeping=self.workspace_sleeping, settled_body=settled,
-                quiet=self.game.jump.quiet,
+                quiet=self.game.jump.quiet, prefer_peek=self.prefer_peek, safe_edge=bool(edge),
             )
             if result.desk is not None and result.desk != self.game.desk:
                 self.pose = self.game.move_workspace(result.desk, now)
             if result.reaction is not None:
                 self.workspace_reaction = result.reaction
                 self._reaction_start = now
-                duration = {"workspace_ear": 300, "workspace_peek": 450,
-                            "workspace_sleep_return": 420}[result.reaction]
-                self._reaction_until = now + duration
+                self._reaction_until = now + self.WORKSPACE_MS[result.reaction]
+                self._peek_side = edge if result.reaction == "workspace_peek" else 0
             elif now >= self._reaction_until:
                 self.workspace_reaction = None
+                self._peek_side = 0
         self.update()
+
+    def _safe_peek_side(self) -> int:
+        if not (self.simulated_workspaces and self.prefer_peek and self.workspaces
+                and self.pose.action == "sitting" and self.carry is None):
+            return 0
+        x = self.pose.motion.ground_x
+        incoming = self.workspaces.candidate or self.game.desk
+        if any(p.kind is not Kind.FOOTPRINT and abs(p.x - x) <= self.SIDE / 2
+               for p in self.game.props.visible_on(incoming)):
+            return 0
+        return -1 if x <= self.game.motion.lo + 24 else 1 if x >= self.game.motion.hi - 24 else 0
+
+    def set_workspace_sleep(self, sleeping: bool):
+        self.workspace_sleeping = sleeping
+        if sleeping:
+            self._cancel_press()
+        self.game.set_enabled(not sleeping, self.now.elapsed())
+        self.fresh()
 
     def simulate_desk(self, desk: str):
         if not self.workspaces:
@@ -119,6 +146,7 @@ class Stage(QWidget):
             self._cancel_press()
             self.status = ""
             self.workspace_reaction = None
+            self._peek_side = 0
             self.note_cue = None
             self._pet_started = None
             self._miss_until = 0
@@ -213,6 +241,9 @@ class Stage(QWidget):
         frame = self.art.choose(self.pose, carrying=motion == "перенос", dropping=motion == "посадка",
                                 sleeping=self.workspace_sleeping, reaction=reaction, pet_frame=pet_frame)
         ox, oy = frame.origin_for(x, y, self.SIDE)
+        if self._peek_side:
+            remaining = max(0.0, min(1.0, (self._reaction_until - now) / self.WORKSPACE_MS["workspace_peek"]))
+            ox += self._peek_side * self.SIDE * 0.75 * remaining ** 2
         return frame, QRect(round(ox), round(oy), self.SIDE, self.SIDE)
 
     def _on_pet(self, pos):
@@ -291,7 +322,7 @@ class Stage(QWidget):
             painter.drawText(box, Qt.AlignmentFlag.AlignCenter, label)
         holding = self.press is not None and self.press.kind is Gesture.HOLD
         action = "быстрый шаг" if pose.motion.fast else pose.action
-        painter.drawText(16, 20, motion or self.workspace_reaction
+        painter.drawText(16, 20, motion or self.WORKSPACE_CAPTION.get(self.workspace_reaction)
                          or ("Сон (состояние в симуляторе)" if self.workspace_sleeping else "")
                          or ("поглаживание" if holding else "")
                          or ("Пампи остановилась и ждёт." if pose.motion.phase is Phase.STANDING_PAUSE else "")
@@ -504,7 +535,7 @@ class Preview(QWidget):
                 button.clicked.connect(lambda checked=False, desk=name: self.stage.simulate_desk(desk))
                 desks.addWidget(button)
             for title, setter in (("Обзор", self.stage.simulate_overview), ("Закрепить", self._pin),
-                                  ("Сон", self._sleep)):
+                                  ("Сон", self._sleep), ("Появляться у края", self._peek)):
                 toggle = QCheckBox(title)
                 toggle.toggled.connect(setter)
                 if title == "Закрепить":
@@ -560,7 +591,10 @@ class Preview(QWidget):
             self.pin_button.setChecked(False)
 
     def _sleep(self, enabled):
-        self.stage.workspace_sleeping = enabled
+        self.stage.set_workspace_sleep(enabled)
+
+    def _peek(self, enabled):
+        self.stage.prefer_peek = self.stage.simulated_workspaces and enabled
         self.stage.fresh()
 
     def _action(self, action):
