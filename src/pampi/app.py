@@ -20,6 +20,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--game-preview", action="store_true", help="Open the isolated game preview")
     parser.add_argument("--workspace-preview", action="store_true", help="Simulate desks A/B/C locally")
     parser.add_argument("--work-preview", action="store_true", help="Simulate browser/editor events locally")
+    parser.add_argument("--editor-events", action="store_true", help="Enable Linux editor IPC in work preview")
     parser.add_argument("--probe-overlay", action="store_true", help="Opt in to a local window experiment")
     parser.add_argument("--draft-art", action="store_true", help="Opt in to provisional sprite studies")
     parser.add_argument("--smoke", action="store_true", help="Render one frame and exit")
@@ -30,11 +31,15 @@ def main(argv: list[str] | None = None) -> int:
     qpa = app.platformName()
     mode = window_mode(qpa, probe=args.probe_overlay)
     bank = SpriteBank.load(drafts=args.draft_art)
-    if args.game_preview or args.workspace_preview or args.work_preview:
-        if args.work_preview:
+    if args.game_preview or args.workspace_preview or args.work_preview or args.editor_events:
+        if args.work_preview or args.editor_events:
             from .work_preview import WorkPreview
 
-            preview = WorkPreview(bank)
+            try:
+                preview = WorkPreview(bank, editor_events=args.editor_events)
+            except (OSError, ValueError, RuntimeError) as exc:
+                print(f"Pampi work preview: {exc}", file=sys.stderr)
+                return 2
         else:
             from .game_preview import Preview
 

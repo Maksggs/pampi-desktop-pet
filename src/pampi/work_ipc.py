@@ -1,11 +1,22 @@
 """One bounded NDJSON event per connection, on current-user-only Qt IPC."""
 from hashlib import sha256
 from pathlib import Path
+import os
 
 from PySide6.QtCore import QLockFile, QObject, QStandardPaths, QTimer
 from PySide6.QtNetwork import QLocalServer
 
 from .work_signals import Source, decode_signal
+
+
+def linux_work_endpoint(source: Source, runtime: str) -> str:
+    root = Path(runtime)
+    if not root.is_absolute() or not root.is_dir():
+        raise ValueError("private XDG_RUNTIME_DIR is required")
+    info = root.stat()
+    if hasattr(os, "getuid") and (info.st_uid != os.getuid() or info.st_mode & 0o077):
+        raise ValueError("XDG_RUNTIME_DIR must belong to this user and be private")
+    return str(root / f"pampi-work-{source.value}.sock")
 
 
 class WorkPort(QObject):
