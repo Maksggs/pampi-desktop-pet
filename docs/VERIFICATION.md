@@ -124,3 +124,11 @@ Only the two eye regions differ from idle: the accepted silhouette, nose,
 mouth, ears, body, paws and tail remain pixel-identical. Aligned eyelids
 were reviewed next to the base art and use its exact shared RGBA palette.
 The other visual studies are still behind `--draft-art`.
+
+## Short response to a head click
+
+The base window now holds a distinct closed-eye expression after a head
+click; cheek pixels return to idle when the five-frame reaction ends.
+This is the compact response, not the full planned head-tilt and holding
+animation. The ears, paws and tail remain unmodified. Only the approved
+palette is used; draft sleep and other full-body poses remain opt-in.

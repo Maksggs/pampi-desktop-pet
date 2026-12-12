@@ -38,6 +38,21 @@ class SourceSpriteTests(unittest.TestCase):
                         self.assertGreaterEqual(actual >> 24, 240)
                         self.assertGreaterEqual(base >> 24, 240)
 
+    def test_petting_holds_distinct_expression_with_stable_ears_and_paws(self):
+        bank = SpriteBank.load()
+        frames = bank.clips["idle_pet_head"]
+        self.assertEqual(len(frames), 5)
+        self.assertEqual(frames[0], bank.image_for("blink", 0))
+        self.assertEqual(frames[1], frames[2])
+        self.assertEqual(frames[2], frames[3])
+        self.assertNotEqual(frames[1], bank.image_for("blink", 1))
+        self.assertEqual(frames[-1], bank.reference)
+        self.assertLessEqual(palette(frames[1]), palette(bank.reference))
+        for y in range(256):
+            for x in range(256):
+                if bank.reference.pixel(x, y) != frames[1].pixel(x, y):
+                    self.assertTrue(49 <= x <= 132 and 94 <= y <= 125)
+
     def test_reject_wrong_size_and_missing_transparency(self):
         with self.assertRaises(ValueError):
             palette(QImage(32, 32, QImage.Format.Format_ARGB32))

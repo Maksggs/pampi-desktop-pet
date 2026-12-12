@@ -2,7 +2,18 @@
   "schema": 1,
   "reference": "idle.png",
   "clips": {
-    "blink": ["blink_half.png", "blink_closed.png", "blink_half.png"]
+    "blink": [
+      "blink_half.png",
+      "blink_closed.png",
+      "blink_half.png"
+    ],
+    "idle_pet_head": [
+      "blink_half.png",
+      "pet_happy.png",
+      "pet_happy.png",
+      "pet_happy.png",
+      "idle.png"
+    ]
   },
   "draft_clips": {
     "doze_sitting": [
@@ -41,13 +52,6 @@
     "wake_early": [
       "draft_blink_closed.png",
       "draft_wake_one_eye.png",
-      "idle.png"
-    ],
-    "idle_pet_head": [
-      "draft_blink_half.png",
-      "draft_pet_happy.png",
-      "draft_pet_happy.png",
-      "draft_blink_half.png",
       "idle.png"
     ],
     "settling_pet": [
