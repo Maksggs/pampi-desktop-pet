@@ -54,21 +54,33 @@ class PreviewArtTests(unittest.TestCase):
         self.assertEqual(art.choose(self.game.advance(400)).anchor[0], 108)
         self.assertIs(art.choose(self.game.advance(600)).image, self.bank.reference)
 
-    def test_bundled_walk_draft_plays_all_eight_poses_without_mirroring(self):
+    def test_bundled_walk_draft_has_distinct_eight_frame_clips_for_each_view(self):
         from pampi.animation import palette
         from pampi.atlas import load_draft_atlas
 
         atlas = load_draft_atlas(self.bank.reference)
         art = PreviewArt(self.bank, atlas)
-        self.game.walk_to(300, 0)
-        files = []
-        for i in range(8):
-            pose = self.game.advance(400 + i * 100)
-            frame = art.choose(pose)
-            self.assertIs(frame, atlas.animation("walk", "right").frames[i])
-            self.assertLessEqual(palette(frame.image), palette(self.bank.reference))
-            files.append(bytes(frame.image.constBits()))
-        self.assertEqual(len(set(files)), 8)
-        self.game.advance(1200)
-        self.game.walk_to(70, 1200)
-        self.assertIs(art.choose(self.game.advance(2050)).image, self.bank.reference)
+        start_x = 230
+        ground = 162
+        signatures = {}
+        for direction, target in (("right", 400), ("left", 64)):
+            with self.subTest(direction=direction):
+                game = Game(64, 446, start_x)
+                game.set_enabled(True, 0)
+                game.walk_to(target, 0)
+                signatures[direction] = set()
+                for i in range(8):
+                    pose = game.advance(400 + i * 100)
+                    frame = art.choose(pose)
+                    self.assertIs(frame, atlas.animation("walk", direction).frames[i])
+                    self.assertLessEqual(palette(frame.image), palette(self.bank.reference))
+                    # The declared support is within one antialiased pixel of
+                    # the lowest visible paw and has the same logical floor.
+                    floor = max(y for y in range(229, 256)
+                                if any(frame.image.pixelColor(x, y).alpha() >= 128 for x in range(256)))
+                    self.assertLessEqual(abs(frame.anchor[1] - floor), 1)
+                    self.assertEqual(frame.origin_for(pose.motion.ground_x, ground, 128)[1]
+                                     + frame.anchor[1] / 2, ground)
+                    signatures[direction].add(bytes(frame.image.constBits()))
+                self.assertEqual(len(signatures[direction]), 8)
+        self.assertTrue(signatures["right"].isdisjoint(signatures["left"]))

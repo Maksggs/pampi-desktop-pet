@@ -70,9 +70,15 @@ class Atlas:
 def load_draft_atlas(reference: QImage) -> Atlas:
     """Preview-only sprite study; never auto-load for an ordinary app launch."""
     root = files("pampi").joinpath("assets")
-    sheet = QImage.fromData(root.joinpath("walk_right_draft.png").read_bytes(), "PNG")
-    document = json.loads(root.joinpath("walk_right_draft.json").read_text(encoding="utf-8"))
-    return validate_atlas(sheet, document, reference)
+    clips = {}
+    for stem in ("walk_right_draft", "walk_left_draft"):
+        sheet = QImage.fromData(root.joinpath(f"{stem}.png").read_bytes(), "PNG")
+        document = json.loads(root.joinpath(f"{stem}.json").read_text(encoding="utf-8"))
+        atlas = validate_atlas(sheet, document, reference)
+        if clips.keys() & atlas.clips.keys():
+            raise ValueError(f"{stem}: duplicate bundled draft clip")
+        clips.update(atlas.clips)
+    return Atlas(clips)
 
 
 def _ints(value: Any, n: int, field: str) -> tuple[int, ...]:
