@@ -1,9 +1,13 @@
 """Opt-in, self-contained sandbox. The OS sees one ordinary, fixed-size window."""
 from PySide6.QtCore import QEvent, QElapsedTimer, QRect, Qt, QTimer
-from PySide6.QtGui import QImage, QPainter
+from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
+from .animation import FRAME_SIDE, SpriteBank
+from .atlas import Atlas
+from .core import CLIPS
 from .game import Game
+from .preview_art import PreviewArt
 from .jump import JumpPhase
 from .gestures import Carry, Gesture, Press
 from .props import Kind, Status
@@ -15,13 +19,11 @@ class Stage(QWidget):
     FLOOR = 162
     SIDE = 128
 
-    def __init__(self, sprite: QImage, *, simulate_workspaces: bool = False):
+    def __init__(self, bank: SpriteBank, *, atlas: Atlas | None = None, simulate_workspaces: bool = False):
         super().__init__()
         self.setFixedSize(510, 190)
-        self.sprite = sprite.scaled(self.SIDE, self.SIDE)
-        self.feet = max(y for y in range(self.SIDE) if any(
-            self.sprite.pixelColor(x, y).alpha() >= 24 for x in range(self.SIDE)
-        ))
+        self.art = PreviewArt(bank, atlas)
+        self._pet_started: int | None = None
         self.game = Game(64, 446, 130)
         self.game.set_enabled(True, 0)
         self.now = QElapsedTimer()
@@ -37,6 +39,7 @@ class Stage(QWidget):
         self.workspace_sleeping = False
         self.workspace_reaction: str | None = None
         self._reaction_until = 0
+        self._reaction_start = 0
         self.native_workspace = None
         if self.workspaces:
             self.workspaces.attach("A", 0)
@@ -62,7 +65,10 @@ class Stage(QWidget):
                 self.pose = self.game.move_workspace(result.desk, now)
             if result.reaction is not None:
                 self.workspace_reaction = result.reaction
-                self._reaction_until = now + (420 if result.reaction == "workspace_sleep_return" else 300)
+                self._reaction_start = now
+                duration = {"workspace_ear": 300, "workspace_peek": 450,
+                            "workspace_sleep_return": 420}[result.reaction]
+                self._reaction_until = now + duration
             elif now >= self._reaction_until:
                 self.workspace_reaction = None
         self.update()
@@ -87,6 +93,7 @@ class Stage(QWidget):
             self._cancel_press()
             self.status = ""
             self.workspace_reaction = None
+            self._pet_started = None
             self.game.workspace_departure(now)
 
     def receive_workspace(self, snapshot: Snapshot | None):
@@ -160,11 +167,29 @@ class Stage(QWidget):
             y -= round(4 * p * (1 - p) * 35)
         return self.pose.motion.ground_x, y, None
 
+    def _placed_frame(self):
+        x, y, motion = self._anchor()
+        now = self.now.elapsed()
+        reaction = ((self.workspace_reaction, now - self._reaction_start)
+                    if self.workspace_reaction is not None else None)
+        pet_frame = None
+        if self._pet_started is not None:
+            elapsed = now - self._pet_started
+            clip = CLIPS["idle_pet_head"]
+            if elapsed < clip.length:
+                pet_frame = clip.frame(elapsed)
+        frame = self.art.choose(self.pose, carrying=motion == "перенос", dropping=motion == "посадка",
+                                sleeping=self.workspace_sleeping, reaction=reaction, pet_frame=pet_frame)
+        ox, oy = frame.origin_for(x, y, self.SIDE)
+        return frame, QRect(round(ox), round(oy), self.SIDE, self.SIDE)
+
     def _on_pet(self, pos):
-        x, y, _ = self._anchor()
-        sx = pos.x() - (round(x) - self.SIDE // 2)
-        sy = pos.y() - (round(y) - self.feet)
-        return self.sprite.valid(sx, sy) and self.sprite.pixelColor(sx, sy).alpha() >= 24
+        frame, box = self._placed_frame()
+        if not box.contains(pos):
+            return False
+        sx = (pos.x() - box.x()) * FRAME_SIDE // self.SIDE
+        sy = (pos.y() - box.y()) * FRAME_SIDE // self.SIDE
+        return frame.image.pixelColor(sx, sy).alpha() >= 24
 
     def _cancel_press(self):
         self.press = None
@@ -189,9 +214,10 @@ class Stage(QWidget):
             painter.setPen(colors.text().color())
             painter.drawText(16, 20, "Пампи вне видимого стола или идёт переход.")
             return
-        x, y, motion = self._anchor()
+        x, _, motion = self._anchor()
         x = round(x)
-        painter.drawImage(x - self.SIDE // 2, round(y) - self.feet, self.sprite)
+        frame, box = self._placed_frame()
+        painter.drawImage(box, frame.image)
         painter.setPen(colors.text().color())
         for item in self._paint_order():
             box = self._item_box(item)
@@ -280,9 +306,11 @@ class Stage(QWidget):
             if gesture is Gesture.DRAG and self.carry:
                 self.carry.drop(now)
             elif gesture is Gesture.HOLD:
-                self.status = "Пампи довольно щурится (переход в работе)."
+                self.status = "Пампи довольно щурится."
+                self._pet_started = now
             elif self._on_pet(pos):
                 self.status = "Пампи заметила прикосновение."
+                self._pet_started = now
             event.accept()
             self.fresh()
             return
@@ -300,10 +328,11 @@ class Stage(QWidget):
 
 
 class Preview(QWidget):
-    def __init__(self, reference: QImage, *, simulate_workspaces: bool = False, gnome_workspaces: bool = False):
+    def __init__(self, bank: SpriteBank, *, atlas: Atlas | None = None,
+                 simulate_workspaces: bool = False, gnome_workspaces: bool = False):
         super().__init__()
         self.setWindowTitle("Пампи · пробная сцена")
-        self.stage = Stage(reference, simulate_workspaces=simulate_workspaces or gnome_workspaces)
+        self.stage = Stage(bank, atlas=atlas, simulate_workspaces=simulate_workspaces or gnome_workspaces)
         self.workspace_source = None
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("ЛКМ: идти или выбрать предмет. ПКМ по записке: убрать."))

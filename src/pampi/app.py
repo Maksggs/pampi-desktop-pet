@@ -26,7 +26,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--probe-overlay", action="store_true", help="Opt in to a local window experiment")
     parser.add_argument("--draft-art", action="store_true", help="Opt in to provisional sprite studies")
     parser.add_argument("--smoke", action="store_true", help="Render one frame and exit")
+    parser.add_argument("--preview-atlas", nargs=2, type=Path, metavar=("PNG", "JSON"),
+                        help="Load an authored atlas in a game or workspace preview only")
     args = parser.parse_args(argv)
+    if args.preview_atlas and (not (args.game_preview or args.workspace_preview or args.gnome_workspace_preview)
+                               or args.work_preview or args.editor_events or args.browser_events):
+        parser.error("--preview-atlas requires a game or workspace preview")
     app = QApplication([sys.argv[0]])
     app.setApplicationName("Pampi")
     app.setOrganizationName("Pampi")
@@ -47,9 +52,20 @@ def main(argv: list[str] | None = None) -> int:
             from .game_preview import Preview
 
             try:
-                preview = Preview(bank.reference,
+                atlas = None
+                if args.preview_atlas:
+                    from PySide6.QtGui import QImage
+                    from .atlas import validate_atlas
+
+                    png, manifest = args.preview_atlas
+                    atlas = validate_atlas(QImage(str(png), "PNG"), json.loads(manifest.read_text(encoding="utf-8")),
+                                           bank.reference)
+                preview = Preview(bank, atlas=atlas,
                                   simulate_workspaces=args.workspace_preview and not args.gnome_workspace_preview,
                                   gnome_workspaces=args.gnome_workspace_preview)
+            except (OSError, ValueError) as exc:
+                print(f"Pampi preview atlas: {exc}", file=sys.stderr)
+                return 2
             except ImportError:
                 print("GNOME workspace preview requires QtDBus; ordinary Pampi remains available.", file=sys.stderr)
                 return 2

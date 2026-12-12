@@ -15,7 +15,7 @@ from pampi.motion import Phase
 class PreviewTests(unittest.TestCase):
     def test_scene_click_commands_walk_and_note_click_does_not(self):
         app = QApplication.instance() or QApplication([])
-        window = Preview(SpriteBank.load().reference)
+        window = Preview(SpriteBank.load())
         self.addCleanup(window.close)
         window.show()
         app.processEvents()
@@ -37,7 +37,7 @@ class PreviewTests(unittest.TestCase):
         from PySide6.QtCore import QEvent
 
         app = QApplication.instance() or QApplication([])
-        window = Preview(SpriteBank.load().reference)
+        window = Preview(SpriteBank.load())
         self.addCleanup(window.close)
         window.show()
         app.processEvents()
@@ -67,7 +67,7 @@ class PreviewTests(unittest.TestCase):
         from PySide6.QtCore import QEvent
 
         app = QApplication.instance() or QApplication([])
-        window = Preview(SpriteBank.load().reference)
+        window = Preview(SpriteBank.load())
         self.addCleanup(window.close)
         window.show()
         app.processEvents()
@@ -82,7 +82,7 @@ class PreviewTests(unittest.TestCase):
         from pampi.jump import JumpPhase
 
         app = QApplication.instance() or QApplication([])
-        window = Preview(SpriteBank.load().reference, simulate_workspaces=True)
+        window = Preview(SpriteBank.load(), simulate_workspaces=True)
         self.addCleanup(window.close)
         window.show()
         app.processEvents()
@@ -115,7 +115,7 @@ class PreviewTests(unittest.TestCase):
 
     def test_workspace_switch_cancels_drag_without_a_second_drop(self):
         app = QApplication.instance() or QApplication([])
-        window = Preview(SpriteBank.load().reference, simulate_workspaces=True)
+        window = Preview(SpriteBank.load(), simulate_workspaces=True)
         self.addCleanup(window.close)
         window.show()
         app.processEvents()
@@ -146,7 +146,7 @@ class PreviewTests(unittest.TestCase):
 
     def test_note_right_click_and_cross_zone_release_do_not_walk(self):
         app = QApplication.instance() or QApplication([])
-        window = Preview(SpriteBank.load().reference)
+        window = Preview(SpriteBank.load())
         self.addCleanup(window.close)
         window.show()
         app.processEvents()
@@ -163,3 +163,23 @@ class PreviewTests(unittest.TestCase):
         self.assertIsNone(stage.game.props.current(pid, stage.game.desk))
         self.assertEqual(stage.status, "Пампи забрала записку.")
         self.assertIs(stage.pose.motion.phase, Phase.SITTING)
+
+    def test_head_click_paints_a_real_frame_in_the_preview(self):
+        app = QApplication.instance() or QApplication([])
+        bank = SpriteBank.load()
+        window = Preview(bank)
+        self.addCleanup(window.close)
+        window.show()
+        app.processEvents()
+        stage = window.stage
+        ticks = [20]
+        stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        start = next(QPoint(x, y) for y in range(75, 135) for x in range(100, 145)
+                     if stage._on_pet(QPoint(x, y)))
+        before = stage.grab().toImage()
+        QTest.mouseClick(stage, Qt.MouseButton.LeftButton, pos=start)
+        ticks[0] = 140
+        stage.fresh()
+        frame, rect = stage._placed_frame()
+        self.assertIs(frame.image, bank.image_for("idle_pet_head", 1))
+        self.assertNotEqual(before.copy(rect), stage.grab().toImage().copy(rect))
