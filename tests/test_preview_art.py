@@ -1,6 +1,6 @@
 import unittest
 
-from pampi.animation import SpriteBank
+from pampi.animation import SpriteBank, palette
 from pampi.atlas import validate_atlas
 from pampi.game import Game
 from pampi.jump import JumpPhase
@@ -133,3 +133,27 @@ class PreviewArtTests(unittest.TestCase):
         self.game.motion.facing = -1
         self.assertTrue(self.game.request_jump(620))
         self.assertIs(art.choose(self.game.advance(840)).image, self.bank.reference)
+
+
+    def test_workspace_ear_has_a_single_local_palette_preserving_change(self):
+        art = PreviewArt(self.bank)
+        pose = self.game.advance(0)
+        for tag, sleeping, duration, root_y in (
+            ("workspace_ear", False, 100, 58),
+            ("workspace_sleep_return", True, 140, 96),
+        ):
+            with self.subTest(tag=tag):
+                base = art.choose(pose, sleeping=sleeping)
+                def choose(elapsed, asleep=sleeping):
+                    return art.choose(pose, sleeping=asleep, reaction=(tag, elapsed))
+                self.assertEqual(choose(0), base)
+                peak = choose(duration)
+                self.assertNotEqual(peak.image, base.image)
+                self.assertEqual(peak.anchor, base.anchor)
+                self.assertLessEqual(palette(peak.image), palette(self.bank.reference))
+                self.assertEqual(peak.image.copy(0, root_y, 256, 256 - root_y),
+                                 base.image.convertToFormat(peak.image.format()).copy(0, root_y, 256, 256 - root_y))
+                self.assertEqual(choose(2 * duration), base)
+                self.assertEqual(choose(3 * duration), base)
+                self.assertIs(choose(duration, not sleeping).image,
+                              art.choose(pose, sleeping=not sleeping).image)

@@ -421,3 +421,14 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(stage.workspace_reaction, "workspace_sleep_return")
         self.assertFalse(stage.game.ready)
         self.assertIs(stage._placed_frame()[0].image, stage.art.bank.image_for("sleep", 0))
+        ticks[0] = 720
+        stage.fresh()
+        frame, box = stage._placed_frame()
+        self.assertNotEqual(frame.image, stage.art.bank.image_for("sleep", 0))
+        self.assertEqual(box.height(), stage.SIDE - 2)
+        self.assertAlmostEqual(box.y() + frame.anchor[1] * box.height() / 256,
+                               stage.FLOOR, delta=0.5)
+        ticks[0] = 830
+        stage.fresh()
+        self.assertIs(stage._placed_frame()[0].image, stage.art.bank.image_for("sleep", 0))
+        self.assertTrue(stage.workspace_sleeping)

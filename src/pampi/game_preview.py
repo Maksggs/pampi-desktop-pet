@@ -9,7 +9,7 @@ from .core import CLIPS
 from .game import Game
 from .hunt import Hunt
 from .motion import Phase
-from .preview_art import PreviewArt
+from .preview_art import PreviewArt, WORKSPACE_MS
 from .jump import JumpPhase
 from .gestures import Carry, Gesture, Press
 from .props import Kind, Status
@@ -20,8 +20,6 @@ from .workspace_feed import Snapshot
 class Stage(QWidget):
     FLOOR = 162
     SIDE = 128
-    WORKSPACE_MS = {"workspace_ear": 300, "workspace_peek": 450,
-                    "workspace_sleep_return": 420}
     WORKSPACE_CAPTION = {"workspace_ear": "Пампи заметила новый стол.",
                          "workspace_peek": "Пампи появляется у края сцены.",
                          "workspace_sleep_return": "Пампи всё ещё спит."}
@@ -52,6 +50,7 @@ class Stage(QWidget):
         self.workspaces = Workspaces() if simulate_workspaces or native_workspaces else None
         self.workspace_view = Decision(True, True, None)
         self.workspace_sleeping = False
+        self._sleep_started = 0
         self.simulated_workspaces = simulate_workspaces
         self.prefer_peek = False
         self._peek_side = 0
@@ -101,7 +100,7 @@ class Stage(QWidget):
             if result.reaction is not None:
                 self.workspace_reaction = result.reaction
                 self._reaction_start = now
-                self._reaction_until = now + self.WORKSPACE_MS[result.reaction]
+                self._reaction_until = now + WORKSPACE_MS[result.reaction]
                 self._peek_side = edge if result.reaction == "workspace_peek" else 0
             elif now >= self._reaction_until:
                 self.workspace_reaction = None
@@ -120,10 +119,16 @@ class Stage(QWidget):
         return -1 if x <= self.game.motion.lo + 24 else 1 if x >= self.game.motion.hi - 24 else 0
 
     def set_workspace_sleep(self, sleeping: bool):
+        if sleeping == self.workspace_sleeping:
+            return
+        now = self.now.elapsed()
         self.workspace_sleeping = sleeping
         if sleeping:
+            self._sleep_started = now
             self._cancel_press()
-        self.game.set_enabled(not sleeping, self.now.elapsed())
+        self.workspace_reaction = None
+        self._peek_side = 0
+        self.game.set_enabled(not sleeping, now)
         self.fresh()
 
     def simulate_desk(self, desk: str):
@@ -242,21 +247,27 @@ class Stage(QWidget):
                                 sleeping=self.workspace_sleeping, reaction=reaction, pet_frame=pet_frame)
         ox, oy = frame.origin_for(x, y, self.SIDE)
         if self._peek_side:
-            remaining = max(0.0, min(1.0, (self._reaction_until - now) / self.WORKSPACE_MS["workspace_peek"]))
+            remaining = max(0.0, min(1.0, (self._reaction_until - now) / WORKSPACE_MS["workspace_peek"]))
             ox += self._peek_side * self.SIDE * 0.75 * remaining ** 2
-        return frame, QRect(round(ox), round(oy), self.SIDE, self.SIDE)
+        height = self.SIDE
+        if self.workspace_sleeping:
+            phase = CLIPS["sleep"].frame(max(0, now - self._sleep_started))
+            inset = (0, 1, 2, 1)[phase]
+            height -= inset
+            oy += frame.anchor[1] * inset / FRAME_SIDE
+        return frame, QRect(round(ox), round(oy), self.SIDE, height)
 
     def _on_pet(self, pos):
         frame, box = self._placed_frame()
         if not box.contains(pos):
             return False
         sx = (pos.x() - box.x()) * FRAME_SIDE // self.SIDE
-        sy = (pos.y() - box.y()) * FRAME_SIDE // self.SIDE
+        sy = (pos.y() - box.y()) * FRAME_SIDE // box.height()
         return frame.image.pixelColor(sx, sy).alpha() >= 24
 
     def _on_head(self, pos):
         _, box = self._placed_frame()
-        return (pos.y() - box.y()) * 100 < self.SIDE * 62 and self._on_pet(pos)
+        return (pos.y() - box.y()) * 100 < box.height() * 62 and self._on_pet(pos)
 
     def set_hunt(self, enabled: bool):
         self.hunt.enabled = enabled
