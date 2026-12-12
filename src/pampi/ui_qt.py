@@ -49,7 +49,7 @@ class PetWindow(QWidget):
 
     def set_sprite(self, sprite: QImage) -> None:
         self.sprite = sprite.scaled(self.size(), Qt.AspectRatioMode.IgnoreAspectRatio,
-                                    Qt.TransformationMode.SmoothTransformation)
+                                    Qt.TransformationMode.FastTransformation)
         if self.mode.overlay:
             key = sprite.cacheKey(), self.width()
             if key != self._mask_key:
@@ -88,6 +88,10 @@ class PetWindow(QWidget):
     def leaveEvent(self, event):
         self.hover_area.emit("")
         super().leaveEvent(event)
+
+    def closeEvent(self, event):
+        self.quit_requested.emit()
+        super().closeEvent(event)
 
     def contextMenuEvent(self, event):
         self.menu_requested.emit(event.globalPos())

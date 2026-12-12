@@ -1,0 +1,133 @@
+"""Connect the baseline state machine and local controls to the Qt window."""
+from dataclasses import replace
+from pathlib import Path
+
+from PySide6.QtCore import QElapsedTimer, QObject, QSignalBlocker, QTimer, Qt
+from PySide6.QtGui import QIcon, QKeySequence, QPixmap, QShortcut
+from PySide6.QtWidgets import QApplication, QDialog, QLabel, QMenu, QPushButton, QSystemTrayIcon, QVBoxLayout
+
+from .animation import SpriteBank
+from .core import Event, Pet
+from .platforms import WindowMode
+from .settings import Preferences
+from .ui_qt import PetWindow
+
+
+class Controller(QObject):
+    def __init__(self, app: QApplication, bank: SpriteBank, mode: WindowMode, prefs: Path):
+        super().__init__(app)
+        self.app, self.bank, self.prefs_path = app, bank, prefs
+        self.prefs = Preferences.load(prefs)
+        self.clock = QElapsedTimer()
+        self.clock.start()
+        self.pet = Pet()
+        self.window = PetWindow(bank.reference, mode, self.prefs.size)
+        self.icon = QIcon(QPixmap.fromImage(bank.reference))
+        self.window.setWindowIcon(self.icon)
+        self.window.clicked.connect(self.on_click)
+        self.window.menu_requested.connect(self.context_menu)
+        self.window.quit_requested.connect(app.quit)
+        self.app.setQuitOnLastWindowClosed(False)
+        self.frame_key = None
+        self.shortcuts = [QShortcut(QKeySequence(key), self.window)
+                          for key in ("Shift+F10", "Menu")]
+        for shortcut in self.shortcuts:
+            shortcut.activated.connect(lambda: self.context_menu(self.window.mapToGlobal(self.window.rect().center())))
+        self.control = QDialog()
+        self.control.setWindowTitle("Управление Пампи")
+        self.control.setWindowIcon(self.icon)
+        box = QVBoxLayout(self.control)
+        box.addWidget(QLabel("Пампи сейчас скрыта."))
+        show = QPushButton("Показать Пампи")
+        show.clicked.connect(self.show)
+        box.addWidget(show)
+        quit_button = QPushButton("Закрыть приложение")
+        quit_button.clicked.connect(self.app.quit)
+        box.addWidget(quit_button)
+        self.control.finished.connect(self._control_closed)
+        self.tray = None
+        self.tray_menu = None
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            self.tray = QSystemTrayIcon(self.icon, self)
+            self.tray.setToolTip("Пампи")
+            self.tray_menu = QMenu()
+            self.tray_menu.addAction("Показать Пампи", self.show)
+            self.tray_menu.addAction("Закрыть Пампи", self.app.quit)
+            self.tray.setContextMenu(self.tray_menu)
+            self.tray.activated.connect(self._tray_action)
+            self.tray.show()
+        self.timer = QTimer(self)
+        self.timer.setInterval(50)
+        self.timer.timeout.connect(self.render)
+        self.timer.start()
+        self.show()
+
+    def _tray_action(self, reason):
+        if reason == QSystemTrayIcon.ActivationReason.Trigger:
+            self.show()
+
+    def _control_closed(self, result):
+        # The corner-case when a hidden pet would become unrecoverable.
+        if not self.window.isVisible() and self.tray is None:
+            self.show()
+
+    def dispatch(self, event: Event):
+        self.pet.handle(event, self.clock.elapsed())
+        self.render()
+
+    def on_click(self, area: str):
+        if area == "head":
+            self.dispatch(Event.PET_HEAD)
+        elif area == "tail":
+            self.dispatch(Event.PET_TAIL)
+
+    def hide(self):
+        self.dispatch(Event.HIDE)
+        self.window.hide()
+        if self.tray is None:
+            self.control.show()
+
+    def show(self):
+        self.dispatch(Event.SHOW)
+        with QSignalBlocker(self.control):
+            self.control.hide()
+        self.window.show()
+
+    def set_size(self, size: int):
+        self.prefs = replace(self.prefs, size=size)
+        self.save()
+        self.window.setFixedSize(size, size)
+        self.frame_key = None
+        self.render()
+
+    def save(self):
+        try:
+            self.prefs.save(self.prefs_path)
+        except OSError:
+            self.window.setToolTip("Не удалось сохранить настройки")
+
+    def render(self):
+        pose = self.pet.pose(self.clock.elapsed())
+        if not pose.visible:
+            return
+        frame = self.bank.image_for(pose.clip, pose.frame)
+        key = frame.cacheKey(), self.window.width()
+        if key != self.frame_key:
+            self.window.set_sprite(frame)
+            self.frame_key = key
+
+    def context_menu(self, point):
+        menu = QMenu(self.window)
+        menu.addAction("Погладить", lambda: self.dispatch(Event.PET_HEAD))
+        menu.addAction("Попросить посмотреть на меня", lambda: self.dispatch(Event.ASK_FOR_PETS))
+        menu.addAction("Спать", lambda: self.dispatch(Event.SLEEP))
+        menu.addAction("Разбудить", lambda: self.dispatch(Event.WAKE))
+        sizes = menu.addMenu("Размер")
+        for size in (128, 192, 256):
+            entry = sizes.addAction(f"{size} px", lambda checked=False, s=size: self.set_size(s))
+            entry.setCheckable(True)
+            entry.setChecked(size == self.prefs.size)
+        menu.addSeparator()
+        menu.addAction("Скрыть", self.hide)
+        menu.addAction("Закрыть Пампи", self.app.quit)
+        menu.exec(point)

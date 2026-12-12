@@ -1,14 +1,16 @@
-"""Run the small native-window prototype and expose diagnostic flags."""
+"""Pampi baseline runtime; smoke mode never touches the user's preferences."""
 import argparse
-from importlib.resources import files
 import json
 import os
+from pathlib import Path
 import sys
 
-from PySide6.QtCore import QTimer
-from PySide6.QtGui import QImage
-from PySide6.QtWidgets import QApplication, QMenu
+from PySide6.QtCore import QStandardPaths, QTimer
+from PySide6.QtWidgets import QApplication
 
+from .animation import SpriteBank
+from .controller import Controller
+from .instance import Instance
 from .platforms import window_mode
 from .ui_qt import PetWindow
 
@@ -23,26 +25,31 @@ def main(argv: list[str] | None = None) -> int:
     app.setOrganizationName("Pampi")
     qpa = app.platformName()
     mode = window_mode(qpa, probe=args.probe_overlay)
-    src = QImage.fromData(files("pampi").joinpath("assets/idle.png").read_bytes())
-    if src.isNull():
-        print("Pampi: invalid sprite", file=sys.stderr)
-        return 2
-    window = PetWindow(src, mode)
-    window.quit_requested.connect(app.quit)
-
-    def menu_at(point):
-        menu = QMenu(window)
-        menu.addAction("Quit Pampi", app.quit)
-        menu.exec(point)
-
-    window.menu_requested.connect(menu_at)
-    window.show()
+    bank = SpriteBank.load()
     if args.smoke:
+        window = PetWindow(bank.reference, mode)
+        window.show()
+
         def finish():
             img = window.grab().toImage()
             print(json.dumps({"qpa": qpa, "session": os.environ.get("XDG_SESSION_TYPE"),
-                              "mode": mode.label, "sprite": [src.width(), src.height()],
-                              "rendered": [img.width(), img.height()]}))
+                              "mode": mode.label, "sprite": [bank.reference.width(), bank.reference.height()],
+                              "rendered": [img.width(), img.height()],
+                              "authored_clips": sorted(bank.clips)}))
             app.exit(int(img.isNull()))
         QTimer.singleShot(100, finish)
-    return app.exec()
+        return app.exec()
+
+    path = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppConfigLocation))
+    instance = Instance(path)
+    if not instance.primary:
+        if instance.signal_primary():
+            return 0
+        print("Pampi is already starting or its window cannot be reached.", file=sys.stderr)
+        return 2
+    try:
+        ctrl = Controller(app, bank, mode, path / "settings.json")
+        instance.show_requested.connect(ctrl.show)
+        return app.exec()
+    finally:
+        instance.close()
