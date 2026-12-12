@@ -27,7 +27,7 @@ class Stage(QWidget):
         self.setFixedSize(510, 190)
         self.art = PreviewArt(bank, atlas)
         self._pet_started: int | None = None
-        self.game = Game(64, 446, 130, desk="fallback" if native_workspaces else "preview")
+        self.game = Game(64, 446, 130, desk="fallback" if native_workspaces else "preview", fast_walk=True)
         self.game.set_enabled(True, 0)
         self.hunt = Hunt()
         self._miss_until = 0
@@ -273,12 +273,13 @@ class Stage(QWidget):
                      Kind.TOY: "●"}[item.kind]
             painter.drawText(box, Qt.AlignmentFlag.AlignCenter, label)
         holding = self.press is not None and self.press.kind is Gesture.HOLD
+        action = "быстрый шаг" if pose.motion.fast else pose.action
         painter.drawText(16, 20, motion or self.workspace_reaction
                          or ("Сон (состояние в симуляторе)" if self.workspace_sleeping else "")
                          or ("поглаживание" if holding else "")
                          or ("Пампи остановилась и ждёт." if pose.motion.phase is Phase.STANDING_PAUSE else "")
                          or self.status or
-                         f"{pose.action} · кадр {1 + (pose.jump.frame if pose.jump.phase is not JumpPhase.SITTING else pose.motion.frame)}"
+                         f"{action} · кадр {1 + (pose.jump.frame if pose.jump.phase is not JumpPhase.SITTING else pose.motion.frame)}"
                          + (f" · опора {pose.motion.support}" if pose.motion.support else ""))
 
     def mousePressEvent(self, event):

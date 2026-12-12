@@ -35,8 +35,8 @@ class Game:
     ATTENTION_MS = 2000
     ATTENTION_STALE_MS = 5000
 
-    def __init__(self, lo: float, hi: float, x: float, *, desk: str = "preview"):
-        self.motion = Walk(lo, hi, x)
+    def __init__(self, lo: float, hi: float, x: float, *, desk: str = "preview", fast_walk: bool = False):
+        self.motion = Walk(lo, hi, x, allow_fast=fast_walk)
         self.jump = Jump()
         self.props = Props()
         self.desk = desk

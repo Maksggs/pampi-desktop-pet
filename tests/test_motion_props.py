@@ -80,3 +80,41 @@ class PropTests(unittest.TestCase):
         props.add(Kind.FOOTPRINT, "A", 1, ttl=250)
         self.assertEqual(props.advance(300), ())
         self.assertEqual(props.visible_on("A"), ())
+
+
+class WalkPaceTests(unittest.TestCase):
+    def test_long_target_runs_fast_but_brakes_only_at_a_contact(self):
+        walk = Walk(0, 400, 0, allow_fast=True)
+        walk.walk_to(200, 0)
+        first = walk.advance(400)
+        self.assertEqual((first.fast, first.frame, first.ground_x), (True, 0, 0))
+        self.assertEqual((walk.advance(479).frame, walk.advance(480).frame), (0, 1))
+        self.assertTrue(walk.advance(3279).fast)
+        slower = walk.advance(3280)
+        self.assertEqual((slower.fast, slower.frame, slower.ground_x), (False, 4, 144))
+        self.assertEqual(walk.advance(3379).frame, 4)
+        self.assertEqual(walk.advance(3380).frame, 5)
+        self.assertEqual(walk.advance(6500).ground_x, 200)
+
+    def test_retarget_changes_cadence_on_next_contact_without_ground_jump(self):
+        walk = Walk(0, 400, 0, allow_fast=True)
+        walk.walk_to(250, 0)
+        before = walk.advance(600)
+        self.assertEqual(walk.walk_to(29, 600), before)
+        self.assertTrue(walk.advance(719).fast)
+        contact = walk.advance(720)
+        self.assertEqual((contact.fast, contact.ground_x, contact.support), (False, 16, "right"))
+        self.assertEqual(walk.advance(1120).ground_x, 29)
+
+    def test_pause_between_fast_steps_resumes_same_support_once(self):
+        walk = Walk(0, 400, 0, allow_fast=True)
+        contacts = []
+        walk.on_contact = lambda now, x: contacts.append((now, x))
+        walk.walk_to(250, 0)
+        self.assertTrue(walk.pause_at_contact(480))
+        paused = walk.advance(720)
+        resumed = walk.walk_to(250, 2720)
+        self.assertEqual((paused.frame, paused.ground_x, paused.support),
+                         (resumed.frame, resumed.ground_x, resumed.support))
+        self.assertTrue(resumed.fast)
+        self.assertEqual(contacts, [(400, 0), (720, 16)])

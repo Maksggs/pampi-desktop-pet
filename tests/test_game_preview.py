@@ -305,3 +305,21 @@ class PreviewTests(unittest.TestCase):
         stage.fresh()
         self.assertIsNone(stage.carry)
         self.assertEqual(stage.pose.motion.ground_x, stage.game.motion.hi - 8)
+
+    def test_long_scene_route_selects_fast_pace_after_standing(self):
+        app = QApplication.instance() or QApplication([])
+        window = Preview(SpriteBank.load())
+        self.addCleanup(window.close)
+        window.show()
+        app.processEvents()
+        stage = window.stage
+        ticks = [10]
+        stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        QTest.mouseClick(stage, Qt.MouseButton.LeftButton, pos=QPoint(400, 130))
+        self.assertIs(stage.pose.motion.phase, Phase.RISING)
+        self.assertFalse(stage.pose.motion.fast)
+        ticks[0] = 410
+        stage.fresh()
+        self.assertIs(stage.pose.motion.phase, Phase.WALKING)
+        self.assertTrue(stage.pose.motion.fast)
+        self.assertEqual(stage.pose.motion.support, "left")

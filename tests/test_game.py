@@ -194,3 +194,17 @@ class GameTests(unittest.TestCase):
         g.advance(4000)
         self.assertEqual(g.motion.x, 75)
         self.assertIsNone(g.motion.destination)
+
+    def test_double_far_toy_throw_keeps_only_last_target_at_fast_pace(self):
+        from pampi.props import Kind
+
+        g = Game(0, 400, 0, fast_walk=True)
+        g.set_enabled(True, 0)
+        first = g.toy(310, 0)
+        self.assertTrue(g.advance(410).motion.fast)
+        second = g.toy(250, 510)
+        self.assertNotEqual(first, second)
+        self.assertTrue(g.advance(720).motion.fast)
+        self.assertEqual(g.motion.destination, 250)
+        items = [i for i in g.advance(9500).items if i.kind is Kind.TOY]
+        self.assertEqual([(i.id, i.status) for i in items], [(second, Status.CARRIED)])

@@ -24,11 +24,15 @@ class MotionPose:
     ground_x: float
     facing: int
     support: str | None = None
+    fast: bool = False
 
 
 class Walk:
     CONTACTS = {0: "left", 4: "right"}
     STEP_MS = 100
+    FAST_STEP_MS = 80
+    FAST_START = 180.0
+    FAST_STOP = 64.0
     STRIDE = 16.0
     DURATIONS = {
         Phase.RISING: (4, 100),
@@ -36,11 +40,14 @@ class Walk:
         Phase.SITTING_DOWN: (4, 110),
     }
 
-    def __init__(self, lo: float, hi: float, start: float, *, now: int = 0):
+    def __init__(self, lo: float, hi: float, start: float, *, now: int = 0,
+                 allow_fast: bool = False):
         if not lo <= start <= hi:
             raise ValueError("the ground anchor must be within its bounds")
         self.lo, self.hi, self.x = lo, hi, start
         self.facing = 1
+        self.allow_fast = allow_fast
+        self._step_ms = self.STEP_MS
         self.phase = Phase.SITTING
         self.frame = 0
         self.now = now
@@ -71,13 +78,20 @@ class Walk:
                 self.phase, self.changed = Phase.STANDING_PAUSE, at
                 return
         if not direction:
+            self._step_ms = self.STEP_MS
             self._enter(Phase.SITTING_DOWN, at)
         elif direction != self.facing:
+            self._step_ms = self.STEP_MS
             self._enter(Phase.TURNING, at)
         else:
             assert self.destination is not None
+            distance = abs(self.destination - self.x)
+            # Do not change cadence between contacts. Separate thresholds
+            # avoid flicker when a target is moved around the fast boundary.
+            threshold = self.FAST_STOP if self._step_ms == self.FAST_STEP_MS else self.FAST_START
+            self._step_ms = self.FAST_STEP_MS if self.allow_fast and distance > threshold else self.STEP_MS
             self._contact_x = self.x
-            delta = min(self.STRIDE, abs(self.destination - self.x))
+            delta = min(self.STRIDE, distance)
             self._next_x = self.x + direction * delta
 
     def _begin_walk(self, at: int) -> None:
@@ -92,14 +106,16 @@ class Walk:
             if self.phase is Phase.STANDING_PAUSE:
                 return MotionPose(self.phase, self.frame, self.x, self.facing, self.CONTACTS[self.frame])
             if self.phase is Phase.WALKING:
-                contact = self.changed + 4 * self.STEP_MS
+                stride_time = 4 * self._step_ms
+                contact = self.changed + stride_time
                 if now < contact:
-                    step = (now - self.changed) // self.STEP_MS
-                    fraction = (now - self.changed) / (4 * self.STEP_MS)
+                    step = (now - self.changed) // self._step_ms
+                    fraction = (now - self.changed) / stride_time
                     self.x = self._contact_x + (self._next_x - self._contact_x) * fraction
                     # Preserve the left/right contact across frame updates.
                     frame = self.frame + step
-                    return MotionPose(self.phase, frame, self.x, self.facing, self.CONTACTS.get(frame))
+                    return MotionPose(self.phase, frame, self.x, self.facing,
+                                      self.CONTACTS.get(frame), self._step_ms == self.FAST_STEP_MS)
                 self.x = self._next_x
                 self.frame = (self.frame + 4) % 8
                 self.changed = contact
@@ -158,6 +174,7 @@ class Walk:
             return None
         self._pause_requested = False
         self.destination = None
+        self._step_ms = self.STEP_MS
         self._enter(Phase.SITTING, now)
         return self.x
 
@@ -166,5 +183,6 @@ class Walk:
         self.destination = None
         self._pause_requested = False
         if self.phase is Phase.STANDING_PAUSE:
+            self._step_ms = self.STEP_MS
             self._enter(Phase.SITTING_DOWN, now)
         return self.advance(now)
