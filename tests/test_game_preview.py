@@ -143,3 +143,23 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(stage.game.desk, "B")
         self.assertIsNone(stage.carry)
         self.assertIs(stage.pose.motion.phase, Phase.SITTING)
+
+    def test_note_right_click_and_cross_zone_release_do_not_walk(self):
+        app = QApplication.instance() or QApplication([])
+        window = Preview(SpriteBank.load().reference)
+        self.addCleanup(window.close)
+        window.show()
+        app.processEvents()
+        stage = window.stage
+        pid = stage.game.note(0)
+        stage.now = type("Clock", (), {"elapsed": lambda self: 500})()
+        stage.fresh()
+        note = stage.game.props.current(pid, stage.game.desk)
+        pos = stage._item_box(note).center()
+        QTest.mousePress(stage, Qt.MouseButton.LeftButton, pos=pos)
+        QTest.mouseRelease(stage, Qt.MouseButton.LeftButton, pos=QPoint(370, 130))
+        self.assertIs(stage.pose.motion.phase, Phase.SITTING)
+        QTest.mouseClick(stage, Qt.MouseButton.RightButton, pos=pos)
+        self.assertIsNone(stage.game.props.current(pid, stage.game.desk))
+        self.assertEqual(stage.status, "Пампи забрала записку.")
+        self.assertIs(stage.pose.motion.phase, Phase.SITTING)

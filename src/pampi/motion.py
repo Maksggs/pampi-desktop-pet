@@ -3,6 +3,7 @@
 The renderer must align each artwork frame to this anchor. Facing describes
 direction of travel, not a request to mirror an asymmetric sprite.
 """
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum, auto
 
@@ -46,6 +47,7 @@ class Walk:
         self.destination: float | None = None
         self._contact_x = start
         self._next_x = start
+        self.on_contact: Callable[[int, float], None] | None = None
 
     def _enter(self, phase: Phase, at: int) -> None:
         self.phase, self.changed, self.frame = phase, at, 0
@@ -56,6 +58,8 @@ class Walk:
         )
 
     def _at_contact(self, at: int) -> None:
+        if self.on_contact is not None:
+            self.on_contact(at, self.x)
         direction = self._direction()
         if not direction:
             self._enter(Phase.SITTING_DOWN, at)

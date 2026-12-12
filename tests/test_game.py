@@ -71,3 +71,56 @@ class GameTests(unittest.TestCase):
         g.walk_to(90, 205)
         self.assertEqual(g.advance(2000).action, "sitting")
         self.assertEqual(g.motion.x, 25)
+
+    def test_delayed_tick_catches_each_support_without_duplicates_and_expires(self):
+        from pampi.props import Kind
+
+        g = self.game
+        g.set_enabled(True, 0)
+        g.walk_to(60, 0)
+        at_1200 = g.advance(1200)
+        self.assertEqual([(i.x, i.expires) for i in at_1200.items],
+                         [(25, 2800), (41, 3200), (57, 3600)])
+        self.assertEqual(g.advance(1200).items, at_1200.items)
+        first = at_1200.items[0].id
+        self.assertTrue(g.click_item(first, 1200))
+        self.assertFalse(g.click_item(first, 1250))
+        self.assertFalse(g.dismiss_note(first, 1250))
+        self.assertTrue(all(i.kind is Kind.FOOTPRINT for i in g.advance(2800).items))
+        self.assertIsNone(g.props.current(first, "A"))
+        self.assertEqual(g.advance(4001).items, ())
+
+    def test_second_throw_replaces_first_pickup_and_offer_use_same_id(self):
+        from pampi.props import Kind
+
+        g = self.game
+        g.set_enabled(True, 0)
+        first = g.toy(80, 0)
+        second = g.toy(40, 100)
+        self.assertFalse(g.click_item(first, 100))
+        toys = [i for i in g.advance(1400).items if i.kind is Kind.TOY]
+        self.assertEqual([(i.id, i.status) for i in toys], [(second, Status.CARRIED)])
+        self.assertTrue(g.click_item(second, 1400))
+        self.assertFalse(g.click_item(second, 1500))
+        self.assertIs(g.props.current(second, "A").status, Status.CARRIED)
+        g.advance(1620)
+        placed = g.props.current(second, "A")
+        self.assertEqual((placed.x, placed.status), (85, Status.ON_GROUND))
+        self.assertFalse(g.click_item(second, 1621))
+
+    def test_item_actions_only_affect_their_desk(self):
+        g = self.game
+        g.set_enabled(True, 0)
+        note = g.note(0)
+        g.advance(440)
+        toy = g.toy(25, 450)
+        self.assertTrue(g.click_item(toy, 450))
+        self.assertEqual(g.move_workspace("B", 550).items, ())
+        self.assertFalse(g.dismiss_note(note, 550))
+        self.assertFalse(g.click_item(toy, 550))
+        g.move_workspace("A", 600)
+        dropped = g.props.current(toy, "A")
+        self.assertEqual((dropped.status, dropped.x), (Status.ON_GROUND, 25))
+        self.assertTrue(g.dismiss_note(note, 600))
+        self.assertFalse(g.dismiss_note(note, 601))
+        self.assertFalse(g.click_item(note, 601))

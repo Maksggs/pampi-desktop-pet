@@ -30,6 +30,7 @@ class Stage(QWidget):
         self.status = ""
         self.press: Press | None = None
         self.background_press = False
+        self.item_press = None
         self.carry: Carry | None = None
         self.workspaces = Workspaces() if simulate_workspaces else None
         self.workspace_view = Decision(True, True, None)
@@ -130,6 +131,26 @@ class Stage(QWidget):
         dx = 14
         return QRect(round(x) - dx, self.FLOOR - (18 if kind is Kind.NOTE else 12), 2 * dx, 20)
 
+    def _item_box(self, item):
+        if item.status is Status.CARRIED:
+            if item.kind is not Kind.TOY:
+                return None
+            x, y, _ = self._anchor()
+            return QRect(round(x) + 10, round(y) - 65, 20, 20)
+        if item.kind is Kind.FOOTPRINT:
+            return QRect(round(item.x) - 7, self.FLOOR + 3, 14, 12)
+        return self.hit_box(item.x, item.kind)
+
+    def _item_at(self, pos):
+        for item in reversed(self._paint_order()):
+            box = self._item_box(item)
+            if box is not None and box.contains(pos):
+                return item
+        return None
+
+    def _paint_order(self):
+        return sorted(self.pose.items, key=lambda prop: prop.kind is not Kind.FOOTPRINT)
+
     def _anchor(self):
         if self.carry:
             return self.carry.pose(self.now.elapsed())
@@ -148,6 +169,7 @@ class Stage(QWidget):
     def _cancel_press(self):
         self.press = None
         self.background_press = False
+        self.item_press = None
         if self.carry is not None:
             self.carry.drop(self.now.elapsed())
 
@@ -171,14 +193,17 @@ class Stage(QWidget):
         x = round(x)
         painter.drawImage(x - self.SIDE // 2, round(y) - self.feet, self.sprite)
         painter.setPen(colors.text().color())
-        for item in pose.items:
-            if item.status is Status.CARRIED:
+        for item in self._paint_order():
+            box = self._item_box(item)
+            if box is None:
                 painter.drawText(x + 24, self.FLOOR - 53, "✉")
                 continue
-            box = self.hit_box(item.x, item.kind)
-            painter.fillRect(box, colors.alternateBase())
-            painter.drawText(box, Qt.AlignmentFlag.AlignCenter,
-                             "✉" if item.kind is Kind.NOTE else "●")
+            if item.kind is not Kind.FOOTPRINT:
+                painter.fillRect(box, colors.alternateBase())
+            label = {Kind.FOOTPRINT: "×" if item.status is Status.OPEN else "•",
+                     Kind.NOTE: "▤" if item.status is Status.OPEN else "✉",
+                     Kind.TOY: "●"}[item.kind]
+            painter.drawText(box, Qt.AlignmentFlag.AlignCenter, label)
         holding = self.press is not None and self.press.kind is Gesture.HOLD
         painter.drawText(16, 20, motion or self.workspace_reaction
                          or ("Сон (состояние в симуляторе)" if self.workspace_sleeping else "")
@@ -187,23 +212,24 @@ class Stage(QWidget):
                          + (f" · опора {pose.motion.support}" if pose.motion.support else ""))
 
     def mousePressEvent(self, event):
-        if event.button() != Qt.MouseButton.LeftButton:
+        button = event.button()
+        if button not in (Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton):
             return super().mousePressEvent(event)
         self.fresh()
         if self.carry or not self.workspace_view.interactive:
             event.accept()
             return
         pos = event.position().toPoint()
-        item_under_pointer = any(
-            item.status is not Status.CARRIED and self.hit_box(item.x, item.kind).contains(pos)
-            for item in self.pose.items
-        )
-        if self._on_pet(pos) and not item_under_pointer:
-            if self.pose.action == "sitting":
-                self.press = Press(pos.x(), pos.y(), self.now.elapsed())
-                self.status = ""
-        else:
-            self.background_press = True
+        item = self._item_at(pos)
+        if item is not None:
+            self.item_press = (button, item.id)
+        elif button is Qt.MouseButton.LeftButton:
+            if self._on_pet(pos):
+                if self.pose.action == "sitting":
+                    self.press = Press(pos.x(), pos.y(), self.now.elapsed())
+                    self.status = ""
+            else:
+                self.background_press = True
         event.accept()
 
     def _follow(self, pos, now):
@@ -219,7 +245,8 @@ class Stage(QWidget):
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):
-        if event.button() != Qt.MouseButton.LeftButton:
+        button = event.button()
+        if button not in (Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton):
             return super().mouseReleaseEvent(event)
         self.fresh()
         if not self.workspace_view.interactive:
@@ -228,6 +255,24 @@ class Stage(QWidget):
             return
         now = self.now.elapsed()
         pos = event.position().toPoint()
+        if self.item_press is not None and self.item_press[0] == button:
+            _, pid = self.item_press
+            self.item_press = None
+            item = self._item_at(pos)
+            if item is not None and item.id == pid:
+                if button is Qt.MouseButton.RightButton:
+                    if self.game.dismiss_note(pid, now):
+                        self.status = "Пампи забрала записку."
+                elif self.game.click_item(pid, now):
+                    self.status = {Kind.NOTE: "Записка: ты сегодня молодец.",
+                                   Kind.TOY: "Пампи отдаёт игрушку.",
+                                   Kind.FOOTPRINT: "Пампи делает вид, что след не её."}[item.kind]
+            event.accept()
+            self.fresh()
+            return
+        if button is Qt.MouseButton.RightButton:
+            event.accept()
+            return
         if self.press:
             self._follow(pos, now)
             gesture = self.press.release(pos.x(), pos.y(), now)
@@ -245,14 +290,9 @@ class Stage(QWidget):
             event.accept()
             return
         self.background_press = False
-        pose = self.game.advance(now)
-        for item in pose.items:
-            if item.status is not Status.CARRIED and self.hit_box(item.x, item.kind).contains(pos):
-                if self.game.click_item(item.id, now):
-                    self.status = "Записка: ты сегодня молодец."
-                event.accept()
-                self.fresh()
-                return
+        if self._item_at(pos) is not None or self._on_pet(pos):
+            event.accept()
+            return
         self.status = ""
         self.game.walk_to(pos.x(), now)
         self.fresh()
@@ -266,7 +306,7 @@ class Preview(QWidget):
         self.stage = Stage(reference, simulate_workspaces=simulate_workspaces or gnome_workspaces)
         self.workspace_source = None
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("ЛКМ по сцене: идти. На Пампи: клик, удержание или перенос."))
+        layout.addWidget(QLabel("ЛКМ: идти или выбрать предмет. ПКМ по записке: убрать."))
         layout.addWidget(self.stage)
         buttons = QHBoxLayout()
         layout.addLayout(buttons)

@@ -41,6 +41,31 @@ class Game:
         self.enabled = False
         self.typing = False
         self.queued: Intent | None = None
+        self._toy_target: int | None = None
+        self._contacts: list[tuple[int, float]] = []
+        self.motion.on_contact = self._record_contact
+
+    def _record_contact(self, at: int, x: float) -> None:
+        if self.motion.destination is not None:
+            self._contacts.append((at, x))
+
+    def _items_at(self, now: int) -> tuple[Prop, ...]:
+        for at, x in self._contacts:
+            ttl = at + 2400 - now
+            if self.ready and ttl > 0:
+                self.props.add(Kind.FOOTPRINT, self.desk, x, ttl=ttl)
+        self._contacts.clear()
+        if self._toy_target is not None:
+            item = self.props.current(self._toy_target, self.desk)
+            if item is None:
+                self._toy_target = None
+                if self.queued is None:
+                    self.motion.stop(now)
+            elif (self.ready and self.motion.phase is Phase.SITTING
+                    and self.jump.phase is JumpPhase.SITTING and self.motion.x == item.x):
+                self.props.pickup_toy(item.id, self.desk)
+                self._toy_target = None
+        return self.props.visible_on(self.desk) if self.visible else ()
 
     @property
     def ready(self) -> bool:
@@ -48,7 +73,7 @@ class Game:
 
     def _render(self, now: int) -> GamePose:
         return GamePose(self.motion.advance(now), self.jump.advance(now),
-                        self.props.visible_on(self.desk) if self.visible else (), self.visible)
+                        self._items_at(now), self.visible)
 
     def advance(self, now: int) -> GamePose:
         self.props.advance(now)
@@ -57,6 +82,7 @@ class Game:
         if intent is not None:
             if intent.desk != self.desk or intent.valid_until <= now or not self.ready:
                 self.queued = None
+                self._toy_target = None
             elif pose.action == "sitting":
                 self.queued = None
                 self.motion.walk_to(intent.target, now)
@@ -66,7 +92,10 @@ class Game:
     def _stop_games(self, now: int, *, keep_carried: bool = False) -> None:
         self.props.advance(now)
         self.queued = None
+        self._toy_target = None
         self.motion.stop(now)
+        self._contacts.clear()
+        self.props.settle_toy(self.desk, self.motion.x)
         self.jump.cancel(now)
         if not keep_carried:
             self.props.cancel_carried(self.desk)
@@ -108,13 +137,19 @@ class Game:
         pose = self.advance(now)
         if not self.ready:
             return pose
+        self._toy_target = None
+        self.props.settle_toy(self.desk, pose.motion.ground_x)
+        self._move_to(x, now, pose)
+        return self._render(now)
+
+    def _move_to(self, x: float, now: int, pose: GamePose) -> None:
         if pose.jump.phase is not JumpPhase.SITTING:
             self.jump.cancel(now)
             self.queued = Intent(x, self.desk, now + 1500)
         else:
+            self.queued = None
             self.props.cancel_carried(self.desk)
             self.motion.walk_to(x, now)
-        return self._render(now)
 
     def request_jump(self, now: int) -> bool:
         pose = self.advance(now)
@@ -134,14 +169,33 @@ class Game:
         return self.props.add(Kind.NOTE, self.desk, x, ttl=20_000, carry_for=440)
 
     def toy(self, x: float, now: int) -> int | None:
-        self.advance(now)
+        pose = self.advance(now)
         if not self.ready:
             return None
         x = min(self.motion.hi, max(self.motion.lo, x))
         pid = self.props.add(Kind.TOY, self.desk, x, ttl=30_000)
-        self.walk_to(x, now)
+        self._toy_target = pid
+        self._move_to(x, now, pose)
         return pid
 
     def click_item(self, pid: int, now: int) -> bool:
         self.advance(now)
-        return self.visible and self.props.open_note(pid, self.desk)
+        if not self.visible:
+            return False
+        item = self.props.current(pid, self.desk)
+        if item is None:
+            return False
+        if item.kind is Kind.NOTE:
+            return self.props.open_note(pid, self.desk)
+        if not self.ready:
+            return False
+        if item.kind is Kind.FOOTPRINT:
+            return self.props.mark_footprint(pid, self.desk)
+        x = self.motion.x + 45
+        if x > self.motion.hi:
+            x = max(self.motion.lo, self.motion.x - 45)
+        return self.props.offer_toy(pid, self.desk, x, delay=220)
+
+    def dismiss_note(self, pid: int, now: int) -> bool:
+        self.advance(now)
+        return self.visible and self.props.dismiss_note(pid, self.desk)

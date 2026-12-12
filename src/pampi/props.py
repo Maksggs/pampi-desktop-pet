@@ -1,5 +1,5 @@
 """Local item lifecycle. No windows, file access or cursor manipulation."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum, auto
 
 
@@ -65,6 +65,42 @@ class Props:
 
     def visible_on(self, desk: str) -> tuple[Prop, ...]:
         return tuple(item for item in self._items.values() if item.desk == desk)
+
+    def current(self, pid: int, desk: str) -> Prop | None:
+        item = self._items.get(pid)
+        return item if item is not None and item.desk == desk else None
+
+    def pickup_toy(self, pid: int, desk: str) -> bool:
+        item = self.current(pid, desk)
+        if item is None or item.kind is not Kind.TOY or item.status is not Status.ON_GROUND:
+            return False
+        self._items[pid] = replace(item, status=Status.CARRIED)
+        return True
+
+    def offer_toy(self, pid: int, desk: str, x: float, *, delay: int) -> bool:
+        item = self.current(pid, desk)
+        if (item is None or item.kind is not Kind.TOY or item.status is not Status.CARRIED
+                or item.release_at is not None or not 0 < delay < item.expires - self._now):
+            return False
+        self._items[pid] = replace(item, x=x, release_at=self._now + delay)
+        return True
+
+    def settle_toy(self, desk: str, x: float) -> None:
+        for item in self.visible_on(desk):
+            if item.kind is Kind.TOY and item.status is Status.CARRIED:
+                self._items[item.id] = replace(item, x=x, status=Status.ON_GROUND, release_at=None)
+
+    def mark_footprint(self, pid: int, desk: str) -> bool:
+        item = self.current(pid, desk)
+        if item is None or item.kind is not Kind.FOOTPRINT or item.status is not Status.ON_GROUND:
+            return False
+        self._items[pid] = replace(item, status=Status.OPEN)
+        return True
+
+    def dismiss_note(self, pid: int, desk: str) -> bool:
+        item = self.current(pid, desk)
+        return (item is not None and item.kind is Kind.NOTE and item.status is not Status.CARRIED
+                and self.remove(pid, desk))
 
     def open_note(self, pid: int, desk: str) -> bool:
         item = self._items.get(pid)
