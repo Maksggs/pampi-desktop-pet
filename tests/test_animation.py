@@ -3,7 +3,7 @@ import unittest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QImage
 
-from pampi.animation import SpriteBank, palette
+from pampi.animation import CHEST_AREA, SpriteBank, palette
 
 
 class SourceSpriteTests(unittest.TestCase):
@@ -11,7 +11,27 @@ class SourceSpriteTests(unittest.TestCase):
         bank = SpriteBank.load()
         self.assertEqual((bank.reference.width(), bank.reference.height()), (256, 256))
         self.assertLessEqual(len(palette(bank.reference)), 16)
-        self.assertEqual(bank.reference, bank.image_for("idle", 3))
+        self.assertIs(bank.reference, bank.image_for("idle", 0))
+
+    def test_idle_only_moves_chest_and_does_not_change_other_clips(self):
+        bank = SpriteBank.load()
+        source = bank.reference.convertToFormat(QImage.Format.Format_ARGB32)
+        frames = bank.clips["idle"]
+        self.assertEqual(len(frames), 6)
+        self.assertIs(frames[1], frames[-1])
+        self.assertIs(frames[2], frames[-2])
+        self.assertEqual(len({frame.cacheKey() for frame in frames}), 4)
+        left, top, right, bottom = CHEST_AREA
+        previous = -1
+        for frame in frames[:4]:
+            compared = frame.convertToFormat(QImage.Format.Format_ARGB32)
+            errors = [(i % 256, i // 256) for i, (a, b) in enumerate(
+                zip(source.bits().cast("I"), compared.bits().cast("I"))) if a != b]
+            self.assertGreater(len(errors), previous)
+            previous = len(errors)
+            self.assertTrue(all(left <= x < right and top <= y < bottom for x, y in errors))
+            self.assertLessEqual(palette(frame), palette(source))
+        self.assertIs(bank.clips["stretch"][-1], bank.reference)
 
     def test_draft_clips_are_opt_in_and_share_approved_palette(self):
         default = SpriteBank.load()

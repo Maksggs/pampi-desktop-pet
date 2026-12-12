@@ -29,6 +29,25 @@ def palette(image: QImage) -> frozenset[int]:
     return pixels
 
 
+CHEST_AREA = (36, 142, 125, 196)
+
+
+def _chest_breath(base: QImage, amplitude: int) -> QImage:
+    """Small nearest-pixel motion of the chest tuft, not the whole sprite."""
+    source = base.convertToFormat(QImage.Format.Format_ARGB32)
+    image = source.copy()
+    left, top, right, bottom = CHEST_AREA
+    for y in range(top, bottom):
+        slope_y = min(1.0, (y - top) / 15, (bottom - y) / 20)
+        for x in range(left, right):
+            slope_x = min(1.0, (x - left) / 15, (right - x) / 28)
+            displacement = amplitude * slope_x * slope_y
+            dx, dy = round(displacement), round(displacement * 0.55)
+            if dx or dy:
+                image.setPixel(x, y, source.pixel(x + dx, y + dy))
+    return image
+
+
 def _tail_lift(base: QImage, amplitude: int) -> QImage:
     """Deform only the outer fringe, with no interpolation or new colors."""
     source = base.convertToFormat(QImage.Format.Format_ARGB32)
@@ -87,6 +106,8 @@ class SpriteBank:
             return result
 
         stable, studies = load_clips(doc["clips"]), load_clips(preview)
+        inhale = tuple(_chest_breath(reference, amount) for amount in (1, 2, 3))
+        stable["idle"] = (reference, *inhale, inhale[1], inhale[0])
         half = stable["blink"][0]
         happy = stable["idle_pet_head"][1]
         stable["celebrate"] = (reference, half, happy, happy, happy, half, happy, reference)
