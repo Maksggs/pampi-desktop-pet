@@ -30,10 +30,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Prepare isolated X11 smoke environment
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxcb-cursor0 xvfb xauth
       - run: python -m pip install . PyInstaller==6.12.0
       - run: python -m unittest discover -s tests -v
       - run: python -m pampi --smoke
       - run: python packaging/build_candidate.py
+      - name: Check frozen compact mode in X11
+        if: runner.os == 'Linux'
+        env:
+          QT_QPA_PLATFORM: xcb
+          XDG_SESSION_TYPE: x11
+        run: |
+          test -f dist/candidate/bundle/Pampi/_internal/libxcb-cursor.so.0
+          xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dist/candidate/bundle/Pampi/Pampi --smoke
+          xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dist/candidate/bundle/Pampi/Pampi --smoke --game-preview --draft-art
       - name: Archive and smoke-test extracted candidate
         run: python packaging/archive_candidate.py --platform ${{ matrix.platform }}
       - uses: actions/upload-artifact@v4
