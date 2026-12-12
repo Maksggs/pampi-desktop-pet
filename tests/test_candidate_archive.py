@@ -76,3 +76,26 @@ class CandidateArchiveTests(unittest.TestCase):
             (scratch / "Pampi/_internal/pampi-build/BUILD_INFO.json").write_text("{}", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "metadata"):
                 metadata["bundle_info"](scratch, "Windows")
+
+    def test_linux_inventory_lists_unattributed_elf_without_private_path(self):
+        checkout = Path(__file__).resolve().parents[1]
+        with patch.object(sys, "path", [str(checkout / "packaging"), *sys.path]):
+            audit = runpy.run_path(str(checkout / "packaging/audit_linux_bundle.py"))
+            metadata = runpy.run_path(str(checkout / "packaging/build_metadata.py"))
+        with TemporaryDirectory() as tmp:
+            candidate = Path(tmp)
+            private_origin = candidate / "private-source.so"
+            private_origin.write_bytes(b"\x7fELF synthetic")
+            libs = candidate / "bundle/Pampi/_internal"
+            metadata["stage_info"](checkout, libs / "pampi-build", "Linux")
+            (libs / "example.so.1").write_bytes(private_origin.read_bytes())
+            (libs / "non-elf.so").write_text("not a binary", encoding="utf-8")
+            obj = candidate / "build/Pampi/COLLECT-00.toc"
+            obj.parent.mkdir(parents=True)
+            obj.write_text(repr(([("example.so.1", str(private_origin), "BINARY")],)), encoding="utf-8")
+            result = audit["inventory"](candidate)
+        row, = result["libraries"]
+        self.assertEqual(row["file"], "example.so.1")
+        self.assertIsNone(row["origin"])
+        self.assertEqual(result["counts_by_origin"], {"unknown": 1})
+        self.assertNotIn(str(private_origin), repr(result))
