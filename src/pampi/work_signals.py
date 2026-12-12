@@ -90,3 +90,86 @@ class ActivityRouter:
 def apply_to_pet(pet: Pet, change: Change | None, now: int) -> None:
     if change is not None and (change.previous is None or change.current is None):
         pet.handle(Event.TYPING_START if change.current is not None else Event.TYPING_STOP, now)
+
+
+@dataclass(frozen=True)
+class WorkPose:
+    clip: str
+    frame: int
+    visible: bool
+
+
+class WorkScene:
+    """Arbitrate one work reaction with the existing sleep/petting state."""
+    FRAME_MS = {"browser_input": 100, "browser_blur": 110,
+                "coding": 140, "coding_stop": 120}
+    FRAMES = {"browser_input": 4, "browser_blur": 3, "coding": 6, "coding_stop": 3}
+
+    def __init__(self) -> None:
+        self.pet = Pet()
+        self.router = ActivityRouter()
+        self.clip: str | None = None
+        self.started = 0
+        self.exit_at: int | None = None
+        self.browser_pending = False
+
+    def _play(self, clip: str | None, now: int) -> None:
+        self.clip, self.started, self.exit_at = clip, now, None
+
+    def _apply(self, change: Change | None, now: int) -> None:
+        apply_to_pet(self.pet, change, now)
+        if change is not None:
+            self.browser_pending = (change.current is Source.BROWSER and self.pet.visible
+                                    and self.pet.clip not in ("sleep", "sleep_tucked", "fall_asleep",
+                                                              "settling_pet", "rest_no_petting"))
+
+    def configure(self, source: Source, enabled: bool, now: int) -> WorkPose:
+        self._apply(self.router.configure(source, enabled, now), now)
+        return self.advance(now)
+
+    def signal(self, source: Source, message: bytes, now: int) -> WorkPose:
+        self._apply(self.router.receive(source, message, now), now)
+        return self.advance(now)
+
+    def command(self, event: Event, now: int) -> WorkPose:
+        self.pet.handle(event, now)
+        if event is Event.HIDE:
+            self._play(None, now)
+            self.browser_pending = False
+        return self.advance(now)
+
+    def advance(self, now: int) -> WorkPose:
+        self._apply(self.router.advance(now), now)
+        main = self.pet.pose(now)
+        if not main.visible or main.clip not in ("idle", "blink"):
+            self._play(None, now)
+            return WorkPose(main.clip, main.frame, main.visible)
+        source = self.router.current
+        if self.clip == "coding" and source is not Source.EDITOR:
+            if self.exit_at is None:
+                elapsed = now - self.started
+                interval = elapsed // self.FRAME_MS["coding"]
+                frame = interval % self.FRAMES["coding"]
+                # If the paw is up on K2 or K4, wait for the next contact.
+                self.exit_at = self.started + (interval + 1) * 140 if frame in (1, 3) else now
+            if now >= self.exit_at:
+                when = self.exit_at
+                self._play("coding_stop", when)
+        elif self.clip == "coding":
+            self.exit_at = None
+        elif self.clip == "browser_input" and source is not Source.BROWSER:
+            self._play("browser_blur", now)
+        if self.clip in ("coding_stop", "browser_blur"):
+            if now - self.started >= self.FRAME_MS[self.clip] * self.FRAMES[self.clip]:
+                self._play(None, now)
+        if self.clip is None:
+            if source is Source.EDITOR:
+                self._play("coding", now)
+            elif source is Source.BROWSER and self.browser_pending:
+                self._play("browser_input", now)
+                self.browser_pending = False
+        if self.clip is None:
+            return WorkPose(main.clip, main.frame, main.visible)
+        frame = (now - self.started) // self.FRAME_MS[self.clip]
+        count = self.FRAMES[self.clip]
+        return WorkPose(self.clip, frame % count if self.clip == "coding" else min(frame, count - 1), True)

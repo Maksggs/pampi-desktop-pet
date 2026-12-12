@@ -156,3 +156,17 @@ focus handover, blur, inactivity timeout and sleep preservation. The only
 message field is `event` (activity/pause/blur); the adapter supplies source
 identity out of band. There is no global hook, server, listener or real
 VS Code/browser adapter in this stage. No input text or metadata is accepted.
+
+Use `PYTHONPATH=src .venv/bin/python -m pampi --work-preview`. Both simulated
+sources start off. The browser cue plays once and holds its final pose;
+the editor loop finishes its nearest paw contact before yielding, and sleep
+takes precedence over input. The preview shows the clip name and frame
+index; missing work artwork still uses the reference, not a purported
+finished animation. No live typing is observed.
+
+For a real adapter, bind named sources independently of message bodies.
+The VS Code extension should publish only editor-change/focus state with no
+document identifiers or change payloads. A browser native messaging host
+should be restricted to the approved extension ID and explicitly supported
+page fields. Prefer a current-user-only endpoint with bounded messages and
+no TCP listener; keep adapters disabled until accepted in their real clients.

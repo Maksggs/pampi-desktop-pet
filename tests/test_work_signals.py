@@ -59,3 +59,44 @@ class WorkSignalTests(unittest.TestCase):
         apply_to_pet(p, r.receive(Source.EDITOR, BLUR, 1200), 1200)
         self.assertFalse(p.typing)
         self.assertEqual(p.pose(1200).clip, "sleep")
+
+
+class WorkSceneTests(unittest.TestCase):
+    def setUp(self):
+        from pampi.work_signals import WorkScene
+        self.s = WorkScene()
+        self.s.configure(Source.BROWSER, True, 0)
+        self.s.configure(Source.EDITOR, True, 0)
+
+    def test_browser_is_one_shot_and_holds_last_frame(self):
+        s = self.s
+        self.assertEqual(s.signal(Source.BROWSER, ACTIVE, 10).frame, 0)
+        self.assertEqual(s.signal(Source.BROWSER, ACTIVE, 410).frame, 3)
+        self.assertEqual(s.advance(700).frame, 3)
+        self.assertEqual(s.signal(Source.BROWSER, BLUR, 720).clip, "browser_blur")
+        self.assertEqual(s.advance(1050).clip, "idle")
+
+    def test_editor_switch_waits_for_nearest_contact(self):
+        s = self.s
+        self.assertEqual(s.signal(Source.EDITOR, ACTIVE, 10).clip, "coding")
+        self.assertEqual(s.signal(Source.BROWSER, ACTIVE, 170).frame, 1)
+        self.assertEqual(s.advance(289).frame, 1)
+        self.assertEqual(s.advance(290).clip, "coding_stop")
+        self.assertEqual(s.advance(649).frame, 2)
+        self.assertEqual(s.advance(650).clip, "browser_input")
+
+    def test_no_stale_browser_reaction_after_sleep_and_blur(self):
+        s = self.s
+        s.command(Event.SLEEP, 0)
+        self.assertEqual(s.signal(Source.BROWSER, ACTIVE, 500).clip, "fall_asleep")
+        self.assertEqual(s.advance(1000).clip, "sleep")
+        s.signal(Source.BROWSER, BLUR, 1100)
+        self.assertEqual(s.command(Event.WAKE, 1150).clip, "wake_short")
+        self.assertEqual(s.advance(1750).clip, "idle")
+
+    def test_pet_reaction_does_not_resume_coding_without_activity(self):
+        s = self.s
+        s.signal(Source.EDITOR, ACTIVE, 10)
+        self.assertEqual(s.command(Event.PET_HEAD, 30).clip, "idle_pet_head")
+        s.signal(Source.EDITOR, BLUR, 100)
+        self.assertEqual(s.advance(600).clip, "idle")
