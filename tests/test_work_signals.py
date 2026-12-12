@@ -100,3 +100,30 @@ class WorkSceneTests(unittest.TestCase):
         self.assertEqual(s.command(Event.PET_HEAD, 30).clip, "idle_pet_head")
         s.signal(Source.EDITOR, BLUR, 100)
         self.assertEqual(s.advance(600).clip, "idle")
+
+
+class WorkDraftArtTests(unittest.TestCase):
+    def test_coding_lifts_paw_only_on_two_distinct_frames_and_stops_on_support(self):
+        from pampi.animation import SpriteBank, palette
+        from pampi.work_signals import WorkScene
+
+        bank = SpriteBank.load(drafts=True)
+        self.assertNotIn("coding", SpriteBank.load().clips)
+        ref_colors = palette(bank.reference)
+        clip = bank.clips["coding"]
+        self.assertEqual(len(clip), 6)
+        for frame in clip + bank.clips["coding_stop"]:
+            self.assertLessEqual(palette(frame), ref_colors)
+        for i in (0, 2, 4):
+            self.assertIs(clip[i], bank.reference)
+        self.assertNotEqual(clip[1], clip[3])
+        self.assertIs(bank.clips["coding_stop"][-1], bank.reference)
+        work = WorkScene()
+        work.configure(Source.EDITOR, True, 0)
+        work.signal(Source.EDITOR, b'{"event":"activity"}', 0)
+        lifting = work.advance(150)
+        self.assertEqual((lifting.clip, lifting.frame), ("coding", 1))
+        departing = work.signal(Source.EDITOR, b'{"event":"blur"}', 160)
+        self.assertEqual((departing.clip, departing.frame), ("coding", 1))
+        self.assertEqual(work.advance(280).clip, "coding_stop")
+        self.assertEqual(work.advance(640).clip, "idle")

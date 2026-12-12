@@ -179,6 +179,19 @@
       "draft_beg_eyes.png",
       "draft_blink_half.png",
       "draft_beg_eyes.png"
+    ],
+    "coding": [
+      "idle.png",
+      "coding_pose_1.png",
+      "idle.png",
+      "coding_pose_3.png",
+      "idle.png",
+      "coding_pose_5.png"
+    ],
+    "coding_stop": [
+      "coding_pose_6.png",
+      "coding_pose_6.png",
+      "idle.png"
     ]
   }
 }

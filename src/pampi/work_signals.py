@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from enum import Enum
 import json
 
-from .core import Event, Pet
+from .core import CLIPS, Event, Pet
 
 
 class Source(str, Enum):
@@ -106,9 +106,6 @@ class WorkPose:
 
 class WorkScene:
     """Arbitrate one work reaction with the existing sleep/petting state."""
-    FRAME_MS = {"browser_input": 100, "browser_blur": 110,
-                "coding": 140, "coding_stop": 120}
-    FRAMES = {"browser_input": 4, "browser_blur": 3, "coding": 6, "coding_stop": 3}
 
     def __init__(self) -> None:
         self.pet = Pet()
@@ -163,10 +160,11 @@ class WorkScene:
         if self.clip == "coding" and source is not Source.EDITOR:
             if self.exit_at is None:
                 elapsed = now - self.started
-                interval = elapsed // self.FRAME_MS["coding"]
-                frame = interval % self.FRAMES["coding"]
+                cadence = CLIPS["coding"].frames[0]
+                interval = elapsed // cadence
+                frame = CLIPS["coding"].frame(elapsed)
                 # If the paw is up on K2 or K4, wait for the next contact.
-                self.exit_at = self.started + (interval + 1) * 140 if frame in (1, 3) else now
+                self.exit_at = self.started + (interval + 1) * cadence if frame in (1, 3) else now
             if now >= self.exit_at:
                 when = self.exit_at
                 self._play("coding_stop", when)
@@ -175,7 +173,7 @@ class WorkScene:
         elif self.clip == "browser_input" and source is not Source.BROWSER:
             self._play("browser_blur", now)
         if self.clip in ("coding_stop", "browser_blur"):
-            if now - self.started >= self.FRAME_MS[self.clip] * self.FRAMES[self.clip]:
+            if now - self.started >= CLIPS[self.clip].length:
                 self._play(None, now)
         if self.clip is None:
             if source is Source.EDITOR:
@@ -185,6 +183,4 @@ class WorkScene:
                 self.browser_pending = False
         if self.clip is None:
             return WorkPose(main.clip, main.frame, main.visible)
-        frame = (now - self.started) // self.FRAME_MS[self.clip]
-        count = self.FRAMES[self.clip]
-        return WorkPose(self.clip, frame % count if self.clip == "coding" else min(frame, count - 1), True)
+        return WorkPose(self.clip, CLIPS[self.clip].frame(now - self.started), True)

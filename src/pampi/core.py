@@ -60,6 +60,10 @@ CLIPS: Final = {
     "beg_hover": Clip((100,) * 3),
     "pet_hold": Clip((180,) * 2, True, None),
     "pet_release": Clip((110,) * 4),
+    "browser_input": Clip((100,) * 4),
+    "browser_blur": Clip((110,) * 3),
+    "coding": Clip((140,) * 6, True, None),
+    "coding_stop": Clip((120,) * 3),
 }
 
 
