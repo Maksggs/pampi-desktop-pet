@@ -1,0 +1,70 @@
+"""One local press resolves to exactly one meaning; no system input hooks."""
+from dataclasses import dataclass
+from enum import Enum, auto
+
+
+class Gesture(Enum):
+    PENDING = auto()
+    CLICK = auto()
+    HOLD = auto()
+    DRAG = auto()
+
+
+@dataclass
+class Press:
+    x: float
+    y: float
+    started: int
+    kind: Gesture = Gesture.PENDING
+
+    def track(self, x: float, y: float, now: int) -> Gesture:
+        if self.kind is Gesture.PENDING:
+            # At the timeout the hold has already begun. Motion observed before
+            # that timeout wins; exactly 8 px is still within the dead zone.
+            if now - self.started >= 300:
+                self.kind = Gesture.HOLD
+            elif (x - self.x) ** 2 + (y - self.y) ** 2 > 8 ** 2:
+                self.kind = Gesture.DRAG
+        return self.kind
+
+    def release(self, x: float, y: float, now: int) -> Gesture:
+        if self.track(x, y, now) is Gesture.PENDING:
+            self.kind = Gesture.CLICK
+        return self.kind
+
+
+@dataclass
+class Carry:
+    x: float
+    y: float
+    dx: float
+    dy: float
+    floor: float
+    lo: float
+    hi: float
+    ceiling: float
+    landed_from: float = 0
+    released: int | None = None
+
+    @classmethod
+    def from_press(cls, press: Press, x: float, floor: float, lo: float,
+                   hi: float, ceiling: float) -> "Carry":
+        return cls(x, floor, x - press.x, floor - press.y, floor, lo, hi, ceiling)
+
+    def follow(self, px: float, py: float) -> None:
+        if self.released is None:
+            self.x = min(self.hi, max(self.lo, px + self.dx))
+            self.y = min(self.floor, max(self.ceiling, py + self.dy))
+
+    def drop(self, now: int) -> None:
+        if self.released is None:
+            self.released, self.landed_from = now, self.y
+
+    def pose(self, now: int) -> tuple[float, float, str | None]:
+        if self.released is None:
+            return self.x, self.y, "перенос"
+        age = now - self.released
+        if age >= 450:
+            return self.x, self.floor, None
+        progress = min(1.0, age / 180)
+        return self.x, self.landed_from + (self.floor - self.landed_from) * progress ** 2, "посадка"

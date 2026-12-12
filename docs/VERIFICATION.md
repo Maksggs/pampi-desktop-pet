@@ -64,3 +64,11 @@ art or visual paw alignment. There is no real workspace integration.
 35 tests passed on Ubuntu, including event precedence and Qt click routing.
 The normal window and preview both rendered and exited in native Wayland smoke
 tests. Manual desktop acceptance, Windows and macOS are still open.
+
+R15 (preview only): a left press on a visible sprite pixel can become a click,
+a fixed hold at 300 ms, or a drag on motion strictly beyond 8 logical px before
+that timeout. The choice is latched. Drag retains its grab offset and stays
+within the scene; release, loss of implicit Qt grab, or deactivation starts
+one 5 × 90 ms landing. It does not emit a click on release. No global pointer
+grab or system positioning is used. Static artwork still stands in for
+interaction frames. 40 tests passed; both Wayland smoke tests rendered.

@@ -116,6 +116,13 @@ class Walk:
             self._start_if_waiting(now)
         return self.advance(now)
 
+    def place_at_rest(self, x: float, now: int) -> MotionPose:
+        if self.advance(now).phase is not Phase.SITTING:
+            raise ValueError("can only place a settled pet")
+        self.x = min(self.hi, max(self.lo, x))
+        self.destination = None
+        return self.advance(now)
+
     def stop(self, now: int) -> MotionPose:
         self.advance(now)
         self.destination = None
