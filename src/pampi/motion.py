@@ -12,6 +12,7 @@ class Phase(Enum):
     SITTING = auto()
     RISING = auto()
     WALKING = auto()
+    STANDING_PAUSE = auto()
     TURNING = auto()
     SITTING_DOWN = auto()
 
@@ -47,6 +48,7 @@ class Walk:
         self.destination: float | None = None
         self._contact_x = start
         self._next_x = start
+        self._pause_requested = False
         self.on_contact: Callable[[int, float], None] | None = None
 
     def _enter(self, phase: Phase, at: int) -> None:
@@ -57,10 +59,16 @@ class Walk:
             (self.destination > self.x) - (self.destination < self.x)
         )
 
-    def _at_contact(self, at: int) -> None:
-        if self.on_contact is not None:
+    def _at_contact(self, at: int, *, report: bool = True) -> None:
+        if report and self.on_contact is not None:
             self.on_contact(at, self.x)
         direction = self._direction()
+        if self._pause_requested:
+            self._pause_requested = False
+            if direction:
+                # The support frame and world point are still the same.
+                self.phase, self.changed = Phase.STANDING_PAUSE, at
+                return
         if not direction:
             self._enter(Phase.SITTING_DOWN, at)
         elif direction != self.facing:
@@ -80,6 +88,8 @@ class Walk:
             raise ValueError("monotonic clock moved backwards")
         self.now = now
         while self.phase is not Phase.SITTING:
+            if self.phase is Phase.STANDING_PAUSE:
+                return MotionPose(self.phase, self.frame, self.x, self.facing, self.CONTACTS[self.frame])
             if self.phase is Phase.WALKING:
                 contact = self.changed + 4 * self.STEP_MS
                 if now < contact:
@@ -116,7 +126,11 @@ class Walk:
     def walk_to(self, x: float, now: int) -> MotionPose:
         self.advance(now)
         self.destination = min(self.hi, max(self.lo, x))
-        if self.phase is Phase.SITTING:
+        self._pause_requested = False
+        if self.phase is Phase.STANDING_PAUSE:
+            self.phase, self.changed = Phase.WALKING, now
+            self._at_contact(now, report=False)
+        elif self.phase is Phase.SITTING:
             self._start_if_waiting(now)
         return self.advance(now)
 
@@ -127,7 +141,17 @@ class Walk:
         self.destination = None
         return self.advance(now)
 
+    def pause_at_contact(self, now: int) -> bool:
+        self.advance(now)
+        if self.phase is not Phase.WALKING or self.destination is None or self._pause_requested:
+            return False
+        self._pause_requested = True
+        return True
+
     def stop(self, now: int) -> MotionPose:
         self.advance(now)
         self.destination = None
+        self._pause_requested = False
+        if self.phase is Phase.STANDING_PAUSE:
+            self._enter(Phase.SITTING_DOWN, now)
         return self.advance(now)

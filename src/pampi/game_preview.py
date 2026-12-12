@@ -8,6 +8,7 @@ from .atlas import Atlas
 from .core import CLIPS
 from .game import Game
 from .hunt import Hunt
+from .motion import Phase
 from .preview_art import PreviewArt
 from .jump import JumpPhase
 from .gestures import Carry, Gesture, Press
@@ -35,6 +36,7 @@ class Stage(QWidget):
         self.pose = self.game.advance(0)
         self.status = ""
         self.press: Press | None = None
+        self.walk_press: Press | None = None
         self.background_press = False
         self.item_press = None
         self.carry: Carry | None = None
@@ -60,7 +62,7 @@ class Stage(QWidget):
                 self.carry = None
         eligible = (self.workspace_view.interactive and not self.workspace_sleeping
                     and self.carry is None and self.press is None
-                    and self.item_press is None and not self.background_press)
+                    and self.walk_press is None and self.item_press is None and not self.background_press)
         self.pose, outcome = self.hunt.advance(self.game, now, eligible=eligible, floor=self.FLOOR)
         if outcome in ("landed", "miss") and eligible and self.hunt.enabled and self.game.ready:
             self.status = "Пампи промахнулась." if outcome == "miss" else "Пампи допрыгнула."
@@ -202,6 +204,10 @@ class Stage(QWidget):
         sy = (pos.y() - box.y()) * FRAME_SIDE // self.SIDE
         return frame.image.pixelColor(sx, sy).alpha() >= 24
 
+    def _on_head(self, pos):
+        _, box = self._placed_frame()
+        return (pos.y() - box.y()) * 100 < self.SIDE * 62 and self._on_pet(pos)
+
     def set_hunt(self, enabled: bool):
         self.hunt.enabled = enabled
         self.setMouseTracking(enabled)
@@ -222,6 +228,7 @@ class Stage(QWidget):
     def _cancel_press(self):
         self.hunt.clear(self.game, self.now.elapsed())
         self.press = None
+        self.walk_press = None
         self.background_press = False
         self.item_press = None
         if self.carry is not None:
@@ -262,7 +269,9 @@ class Stage(QWidget):
         holding = self.press is not None and self.press.kind is Gesture.HOLD
         painter.drawText(16, 20, motion or self.workspace_reaction
                          or ("Сон (состояние в симуляторе)" if self.workspace_sleeping else "")
-                         or ("поглаживание" if holding else "") or self.status or
+                         or ("поглаживание" if holding else "")
+                         or ("Пампи остановилась и ждёт." if pose.motion.phase is Phase.STANDING_PAUSE else "")
+                         or self.status or
                          f"{pose.action} · кадр {1 + (pose.jump.frame if pose.jump.phase is not JumpPhase.SITTING else pose.motion.frame)}"
                          + (f" · опора {pose.motion.support}" if pose.motion.support else ""))
 
@@ -284,6 +293,8 @@ class Stage(QWidget):
                 if self.pose.action == "sitting":
                     self.press = Press(pos.x(), pos.y(), self.now.elapsed())
                     self.status = ""
+                elif self.pose.motion.phase is Phase.WALKING and self._on_head(pos):
+                    self.walk_press = Press(pos.x(), pos.y(), self.now.elapsed())
             else:
                 self.background_press = True
         event.accept()
@@ -299,6 +310,8 @@ class Stage(QWidget):
         point = event.position().toPoint()
         now = self.now.elapsed()
         self._follow(point, now)
+        if self.walk_press is not None:
+            self.walk_press.track(point.x(), point.y(), now)
         if self.hunt.enabled:
             allowed = (event.buttons() == Qt.MouseButton.NoButton and self.rect().contains(point)
                        and self.FLOOR - 44 <= point.y() <= self.FLOOR + 18
@@ -335,6 +348,15 @@ class Stage(QWidget):
             return
         if button is Qt.MouseButton.RightButton:
             event.accept()
+            return
+        if self.walk_press is not None:
+            press, self.walk_press = self.walk_press, None
+            if (press.release(pos.x(), pos.y(), now) is Gesture.CLICK
+                    and self._item_at(pos) is None and self._on_head(pos)
+                    and self.game.attention_on_walk(now)):
+                self.status = ""
+            event.accept()
+            self.fresh()
             return
         if self.press:
             self._follow(pos, now)
@@ -467,7 +489,8 @@ class Preview(QWidget):
 
     def _action(self, action):
         self.stage.fresh()
-        if self.stage.carry or self.stage.press or not self.stage.workspace_view.interactive:
+        if (self.stage.carry or self.stage.press or self.stage.walk_press
+                or not self.stage.workspace_view.interactive):
             return
         now = self.stage.now.elapsed()
         self.stage.hunt.clear(self.stage.game, now)

@@ -10,6 +10,7 @@ from .motion import Phase
 MOTION = {
     Phase.RISING: ("stand_up", 4),
     Phase.WALKING: ("walk", 8),
+    Phase.STANDING_PAUSE: ("walk", 8),
     Phase.TURNING: ("turn", 5),
     Phase.SITTING_DOWN: ("stop_and_sit", 4),
 }

@@ -124,3 +124,60 @@ class GameTests(unittest.TestCase):
         self.assertTrue(g.dismiss_note(note, 600))
         self.assertFalse(g.dismiss_note(note, 601))
         self.assertFalse(g.click_item(note, 601))
+
+    def test_head_touch_waits_for_support_and_resumes_without_rising_or_duplicate_print(self):
+        from pampi.props import Kind
+
+        g = self.game
+        g.set_enabled(True, 0)
+        g.walk_to(90, 0)
+        self.assertTrue(g.attention_on_walk(475))
+        self.assertFalse(g.attention_on_walk(500))
+        self.assertIs(g.advance(799).motion.phase, Phase.WALKING)
+        paused = g.advance(800)
+        self.assertEqual((paused.motion.phase, paused.motion.frame, paused.motion.ground_x),
+                         (Phase.STANDING_PAUSE, 4, 41))
+        self.assertFalse(g.request_jump(900))
+        self.assertEqual(g.advance(2799).motion, paused.motion)
+        resumed = g.advance(2800)
+        self.assertEqual((resumed.motion.phase, resumed.motion.frame, resumed.motion.ground_x),
+                         (Phase.WALKING, 4, 41))
+        footprints = [i.id for i in paused.items if i.kind is Kind.FOOTPRINT and i.x == 41]
+        self.assertEqual(len(footprints), 1)
+        self.assertEqual([i.id for i in resumed.items if i.kind is Kind.FOOTPRINT and i.x == 41],
+                         footprints)
+        self.assertEqual(g.advance(2810).motion.facing, 1)
+
+    def test_attention_does_not_restore_stale_route_after_workspace_or_new_target(self):
+        g = self.game
+        g.set_enabled(True, 0)
+        g.walk_to(90, 0)
+        g.attention_on_walk(450)
+        self.assertIs(g.advance(800).motion.phase, Phase.STANDING_PAUSE)
+        g.walk_to(4, 810)
+        self.assertIs(g.advance(810).motion.phase, Phase.TURNING)
+        g.move_workspace("B", 850)
+        g.advance(4500)
+        self.assertIs(g.motion.phase, Phase.SITTING)
+        self.assertEqual(g.motion.x, 41)
+
+    def test_attention_preserves_same_target_toy_or_drops_expired_intent(self):
+        from pampi.props import Kind
+
+        g = self.game
+        g.set_enabled(True, 0)
+        pid = g.toy(60, 0)
+        g.attention_on_walk(450)
+        pause = g.advance(850)
+        self.assertEqual([i.id for i in pause.items if i.kind is Kind.TOY], [pid])
+        resume = g.advance(2800)
+        self.assertEqual([i.id for i in resume.items if i.kind is Kind.TOY], [pid])
+        arrived = g.advance(5000)
+        toy, = [i for i in arrived.items if i.kind is Kind.TOY]
+        self.assertEqual((toy.id, toy.status), (pid, Status.CARRIED))
+        other = Game(0, 100, 25)
+        other.set_enabled(True, 0)
+        other.walk_to(90, 0)
+        other.attention_on_walk(450)
+        self.assertIs(other.advance(6000).motion.phase, Phase.SITTING_DOWN)
+        self.assertEqual(other.advance(6500).motion.ground_x, 41)

@@ -223,3 +223,38 @@ class PreviewTests(unittest.TestCase):
         app.sendEvent(stage, QEvent(QEvent.Type.Leave))
         self.assertEqual(QCursor.pos(), cursor)
         self.assertIs(stage.pose.jump.phase, JumpPhase.WITHDRAW)
+
+    def test_walking_head_click_requests_pause_but_moved_press_does_not(self):
+        from PySide6.QtCore import QEvent, QPointF
+        from PySide6.QtGui import QMouseEvent
+
+        app = QApplication.instance() or QApplication([])
+        window = Preview(SpriteBank.load())
+        self.addCleanup(window.close)
+        window.show()
+        app.processEvents()
+        stage = window.stage
+        ticks = [0]
+        stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        stage.game.walk_to(300, 0)
+        ticks[0] = 460
+        stage.fresh()
+        start = next(QPoint(x, y) for y in range(70, 125) for x in range(105, 160)
+                     if stage._on_head(QPoint(x, y)))
+        QTest.mousePress(stage, Qt.MouseButton.LeftButton, pos=start)
+        moved = start + QPoint(14, 0)
+        event = QMouseEvent(QEvent.Type.MouseMove, QPointF(moved), QPointF(stage.mapToGlobal(moved)),
+                            Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton,
+                            Qt.KeyboardModifier.NoModifier)
+        app.sendEvent(stage, event)
+        QTest.mouseRelease(stage, Qt.MouseButton.LeftButton, pos=start)
+        ticks[0] = 810
+        stage.fresh()
+        self.assertIs(stage.pose.motion.phase, Phase.WALKING)
+        pos = start + QPoint(14, 0)
+        self.assertTrue(stage._on_head(pos))
+        QTest.mouseClick(stage, Qt.MouseButton.LeftButton, pos=pos)
+        ticks[0] = 1200
+        stage.fresh()
+        self.assertIs(stage.pose.motion.phase, Phase.STANDING_PAUSE)
+        self.assertEqual(stage.pose.motion.ground_x, 162)

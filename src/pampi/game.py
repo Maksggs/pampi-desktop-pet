@@ -32,6 +32,9 @@ class Intent:
 
 
 class Game:
+    ATTENTION_MS = 2000
+    ATTENTION_STALE_MS = 5000
+
     def __init__(self, lo: float, hi: float, x: float, *, desk: str = "preview"):
         self.motion = Walk(lo, hi, x)
         self.jump = Jump()
@@ -78,6 +81,15 @@ class Game:
     def advance(self, now: int) -> GamePose:
         self.props.advance(now)
         pose = self._render(now)
+        if pose.motion.phase is Phase.STANDING_PAUSE:
+            paused_for = now - self.motion.changed
+            target = self.motion.destination
+            if not self.ready or target is None or paused_for >= self.ATTENTION_STALE_MS:
+                self.motion.stop(now)
+                pose = self._render(now)
+            elif paused_for >= self.ATTENTION_MS:
+                self.motion.walk_to(target, now)
+                pose = self._render(now)
         intent = self.queued
         if intent is not None:
             if intent.desk != self.desk or intent.valid_until <= now or not self.ready:
@@ -150,6 +162,12 @@ class Game:
             self.queued = None
             self.props.cancel_carried(self.desk)
             self.motion.walk_to(x, now)
+
+    def attention_on_walk(self, now: int) -> bool:
+        pose = self.advance(now)
+        if not self.ready or pose.jump.phase is not JumpPhase.SITTING:
+            return False
+        return self.motion.pause_at_contact(now)
 
     def request_jump(self, now: int) -> bool:
         pose = self.advance(now)
