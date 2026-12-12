@@ -18,3 +18,11 @@ P0 preflight commands from the repository root:
 
 The default is a compact window. The explicitly selected overlay probe is not a
 claim that the underlying platform safely routes all pointer events.
+
+## Integration checkpoint
+
+- 16 tests pass on the Ubuntu development host; the same tests pass after installing the project as a package.
+- Both source and frozen Linux candidate start on native Wayland. The Qt offscreen smoke test also passed for the frozen executable.
+- The frozen bundle is a local verification artifact, not a clean-system install test and not a release. X11 was not verified; this host is missing libxcb-cursor.so.0 for the xcb plugin.
+- The CI workflow describes three candidates; it has not yet run remotely. The workflow publishes temporary CI artifacts only, not GitHub Releases.
+- The approved 256×256 reference is the only authored asset in the manifest at this point. Logical blink/sleep/petting behavior is tested; their additional artwork is not yet implemented. The loader rejects source frames larger/smaller than 256×256 and colors outside the common 16-RGBA reference palette.
