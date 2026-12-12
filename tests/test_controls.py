@@ -90,3 +90,75 @@ class ControlTests(unittest.TestCase):
                 ctrl._shutdown()
                 ctrl.window.close()
                 ctrl.control.close()
+
+    @unittest.skipUnless(__import__("sys").platform.startswith("linux"), "Linux work adapters")
+    def test_explicit_work_menu_opens_independent_local_source_and_pauses_in_game(self):
+        import os
+        from unittest.mock import patch
+
+        from PySide6.QtNetwork import QLocalSocket
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QMenu
+
+        from pampi.core import Event
+        from pampi.work_ipc import linux_work_endpoint
+        from pampi.work_signals import Source
+
+        with TemporaryDirectory() as d, patch.dict(os.environ, {"XDG_RUNTIME_DIR": d}):
+            root = Path(d)
+            ctrl = Controller(self.app, SpriteBank.load(), window_mode(self.app.platformName()),
+                              root / "settings.json")
+            ticks = [20]
+            ctrl.clock = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+
+            def send(source, payload=b'{"event":"activity"}\n'):
+                endpoint = linux_work_endpoint(source, d)
+                socket = QLocalSocket()
+                socket.connectToServer(endpoint)
+                self.assertTrue(socket.waitForConnected(500))
+                socket.write(payload)
+                socket.flush()
+                QTest.qWait(20)
+                socket.abort()
+
+            try:
+                menu = QMenu(ctrl.window)
+                ctrl._work_actions(menu)
+                editor, browser, quiet = menu.actions()
+                self.assertFalse(editor.isChecked())
+                self.assertFalse(browser.isChecked())
+                self.assertTrue(quiet.isChecked())
+                self.assertFalse(ctrl.work_ports)
+                editor.trigger()
+                self.assertEqual(set(ctrl.work_ports), {Source.EDITOR})
+                send(Source.EDITOR)
+                self.assertIsNone(ctrl.work.router.current)
+                quiet.trigger()
+                send(Source.EDITOR, b'{"event":"activity","text":"ignored"}\n')
+                self.assertIsNone(ctrl.work.router.current)
+                send(Source.EDITOR)
+                self.assertIs(ctrl.work.router.current, Source.EDITOR)
+                self.assertIn("VS Code", ctrl.window.accessibleDescription())
+                ctrl.open_game()
+                self.assertIsNone(ctrl.work.router.current)
+                send(Source.EDITOR)
+                self.assertIsNone(ctrl.work.router.current)
+                ctrl.preview.close()
+                self.assertIsNone(ctrl.work.router.current)
+                browser.trigger()
+                send(Source.BROWSER)
+                self.assertIs(ctrl.work.router.current, Source.BROWSER)
+                ctrl.dispatch(Event.SLEEP)
+                ticks[0] = 1000
+                ctrl.render()
+                send(Source.BROWSER)
+                self.assertEqual(ctrl.pet.clip, "sleep")
+                browser.trigger()
+                self.assertIsNone(ctrl.work.router.current)
+                self.assertFalse((root / "pampi-work-browser.sock").exists())
+                ctrl._shutdown()
+                self.assertFalse((root / "pampi-work-vscode.sock").exists())
+            finally:
+                ctrl._shutdown()
+                ctrl.window.close()
+                ctrl.control.close()

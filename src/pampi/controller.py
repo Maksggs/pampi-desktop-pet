@@ -1,13 +1,16 @@
 """Connect the baseline state machine and local controls to the Qt window."""
 from dataclasses import replace
+import os
 from pathlib import Path
+import sys
 
 from PySide6.QtCore import QElapsedTimer, QObject, QSignalBlocker, QTimer, Qt
 from PySide6.QtGui import QIcon, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import QApplication, QDialog, QLabel, QMenu, QMessageBox, QPushButton, QSystemTrayIcon, QVBoxLayout
 
 from .animation import SpriteBank
-from .core import Event, Pet
+from .core import Event
+from .work_signals import Source, WorkScene
 from .platforms import WindowMode
 from .settings import Preferences
 from .ui_qt import PetWindow
@@ -23,7 +26,11 @@ class Controller(QObject):
         self.app.aboutToQuit.connect(self._shutdown)
         self.clock = QElapsedTimer()
         self.clock.start()
-        self.pet = Pet()
+        self.work = WorkScene()
+        self.pet = self.work.pet
+        self.work_ports = {}
+        self.work.suspend(self.prefs.quiet, self.clock.elapsed())
+        self._work_label = ""
         self.window = PetWindow(bank.reference, mode, self.prefs.size)
         self.icon = QIcon(QPixmap.fromImage(bank.reference))
         self.window.setWindowIcon(self.icon)
@@ -59,6 +66,8 @@ class Controller(QObject):
             self.tray_menu = QMenu()
             self.tray_menu.addAction("Показать Пампи", self.show)
             self._game_actions(self.tray_menu)
+            work_menu = self.tray_menu.addMenu("Рабочие реакции")
+            work_menu.aboutToShow.connect(lambda: self._work_actions(work_menu))
             self.tray_menu.addAction("Закрыть Пампи", self.quit)
             self.tray.setContextMenu(self.tray_menu)
             self.tray.activated.connect(self._tray_action)
@@ -72,6 +81,62 @@ class Controller(QObject):
     def _tray_action(self, reason):
         if reason == QSystemTrayIcon.ActivationReason.Trigger:
             self.show()
+
+    def _work_actions(self, menu: QMenu):
+        menu.clear()
+        if not sys.platform.startswith("linux"):
+            menu.addAction("Локальные адаптеры пока доступны только на Linux").setEnabled(False)
+            return
+        for source, label in ((Source.EDITOR, "Принимать сигналы VS Code"),
+                              (Source.BROWSER, "Принимать сигналы Chromium")):
+            item = menu.addAction(label)
+            item.setCheckable(True)
+            item.setChecked(source in self.work_ports)
+            item.toggled.connect(lambda on, s=source, a=item: self._toggle_work_action(a, s, on))
+        quiet = menu.addAction("Тихий режим рабочих реакций")
+        quiet.setCheckable(True)
+        quiet.setChecked(self.prefs.quiet)
+        quiet.toggled.connect(self.set_work_quiet)
+
+    def _toggle_work_action(self, action, source: Source, enabled: bool):
+        if not self.set_work_source(source, enabled):
+            with QSignalBlocker(action):
+                action.setChecked(source in self.work_ports)
+
+    def _sync_work(self, now: int):
+        return self.work.suspend(self.exiting or self.prefs.quiet or not self.pet.visible
+                                 or self.preview is not None, now)
+
+    def set_work_source(self, source: Source, enabled: bool) -> bool:
+        if self.exiting or not sys.platform.startswith("linux"):
+            return False
+        if enabled and source not in self.work_ports:
+            from .work_ipc import WorkPort, linux_work_endpoint
+
+            try:
+                endpoint = linux_work_endpoint(source, os.environ.get("XDG_RUNTIME_DIR", ""))
+                self.work_ports[source] = WorkPort(source, endpoint, self._work_signal, parent=self)
+            except (OSError, ValueError):
+                QMessageBox.warning(self.window, "Пампи", "Локальный источник недоступен. "
+                                    "Возможно, он уже открыт в пробном окне.")
+                return False
+        elif not enabled and source in self.work_ports:
+            port = self.work_ports.pop(source)
+            port.close()
+            port.deleteLater()
+        now = self.clock.elapsed()
+        self.work.configure(source, enabled, now)
+        self.render()
+        return True
+
+    def _work_signal(self, source: Source, payload: bytes):
+        self.work.signal(source, payload, self.clock.elapsed())
+        self.render()
+
+    def set_work_quiet(self, quiet: bool):
+        self.prefs = replace(self.prefs, quiet=quiet)
+        self.save()
+        self.render()
 
     def _game_actions(self, menu: QMenu):
         menu.addAction("Пробная игровая сцена", self.open_game)
@@ -119,6 +184,11 @@ class Controller(QObject):
     def _shutdown(self):
         self.exiting = True
         self.timer.stop()
+        self._sync_work(self.clock.elapsed())
+        for port in self.work_ports.values():
+            port.close()
+            port.deleteLater()
+        self.work_ports.clear()
         if self.preview is not None:
             self.preview.close()
 
@@ -132,7 +202,7 @@ class Controller(QObject):
             self.show()
 
     def dispatch(self, event: Event):
-        self.pet.handle(event, self.clock.elapsed())
+        self.work.command(event, self.clock.elapsed())
         self.render()
 
     def _hover(self, area: str):
@@ -176,9 +246,19 @@ class Controller(QObject):
             self.window.setToolTip("Не удалось сохранить настройки")
 
     def render(self):
-        pose = self.pet.pose(self.clock.elapsed())
+        now = self.clock.elapsed()
+        pose = self._sync_work(now)
+        source = self.work.router.current
+        label = ("Пампи: сигнал от VS Code" if source is Source.EDITOR else
+                 "Пампи: сигнал от Chromium" if source is Source.BROWSER else "Пампи")
+        if label != self._work_label:
+            self.window.setAccessibleDescription(label)
+            self._work_label = label
         if not pose.visible:
             return
+        # Unfinished work artwork must not override natural blinking or pose.
+        if pose.clip not in self.bank.clips:
+            pose = self.pet.pose(now)
         frame = self.bank.image_for(pose.clip, pose.frame)
         key = frame.cacheKey(), self.window.width()
         if key != self.frame_key:
@@ -198,6 +278,7 @@ class Controller(QObject):
             entry.setChecked(size == self.prefs.size)
         menu.addSeparator()
         self._game_actions(menu)
+        self._work_actions(menu.addMenu("Рабочие реакции"))
         menu.addAction("Скрыть", self.hide)
         menu.addAction("Закрыть Пампи", self.quit)
         menu.exec(point)

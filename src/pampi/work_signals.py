@@ -71,6 +71,11 @@ class ActivityRouter:
                 self.current = None
         return self._change(previous)
 
+    def clear(self, now: int) -> Change | None:
+        previous = self._step(now)
+        self.current = None
+        return self._change(previous)
+
     def advance(self, now: int) -> Change | None:
         return self._change(self._step(now))
 
@@ -112,6 +117,15 @@ class WorkScene:
         self.started = 0
         self.exit_at: int | None = None
         self.browser_pending = False
+        self.suspended = False
+
+    def suspend(self, suspended: bool, now: int) -> WorkPose:
+        if suspended != self.suspended:
+            self.suspended = suspended
+            self._apply(self.router.clear(now), now)
+            self._play(None, now)
+            self.browser_pending = False
+        return self.advance(now)
 
     def _play(self, clip: str | None, now: int) -> None:
         self.clip, self.started, self.exit_at = clip, now, None
@@ -128,7 +142,8 @@ class WorkScene:
         return self.advance(now)
 
     def signal(self, source: Source, message: bytes, now: int) -> WorkPose:
-        self._apply(self.router.receive(source, message, now), now)
+        if not self.suspended:
+            self._apply(self.router.receive(source, message, now), now)
         return self.advance(now)
 
     def command(self, event: Event, now: int) -> WorkPose:
