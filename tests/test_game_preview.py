@@ -77,3 +77,69 @@ class PreviewTests(unittest.TestCase):
         app.sendEvent(stage, QEvent(QEvent.Type.WindowDeactivate))
         QTest.mouseRelease(stage, Qt.MouseButton.LeftButton, pos=pos)
         self.assertIs(stage.pose.motion.phase, Phase.SITTING)
+
+    def test_workspace_switch_finishes_jump_and_keeps_carrying_note_on_old_desk(self):
+        from pampi.jump import JumpPhase
+
+        app = QApplication.instance() or QApplication([])
+        window = Preview(SpriteBank.load().reference, simulate_workspaces=True)
+        self.addCleanup(window.close)
+        window.show()
+        app.processEvents()
+        stage = window.stage
+        ticks = [20]
+        stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        note = stage.game.note(ticks[0])
+        ticks[0] = 90
+        stage.simulate_desk("B")
+        self.assertFalse(stage.workspace_view.interactive)
+        QTest.mouseClick(stage, Qt.MouseButton.LeftButton, pos=QPoint(370, 130))
+        self.assertIs(stage.pose.motion.phase, Phase.SITTING)
+        ticks[0] = 340
+        stage.fresh()
+        self.assertEqual(stage.game.desk, "B")
+        self.assertEqual(stage.pose.items, ())
+        self.assertTrue(stage.game.request_jump(ticks[0]))
+        ticks[0] = 560
+        stage.simulate_desk("A")
+        self.assertIs(stage.pose.jump.phase, JumpPhase.AIRBORNE)
+        ticks[0] = 810
+        stage.fresh()
+        self.assertIs(stage.pose.jump.phase, JumpPhase.LANDING)
+        self.assertFalse(stage.workspace_view.visible)
+        ticks[0] = 940
+        stage.fresh()
+        self.assertTrue(stage.workspace_view.visible)
+        self.assertEqual(stage.game.desk, "A")
+        self.assertEqual([item.id for item in stage.pose.items], [note])
+
+    def test_workspace_switch_cancels_drag_without_a_second_drop(self):
+        app = QApplication.instance() or QApplication([])
+        window = Preview(SpriteBank.load().reference, simulate_workspaces=True)
+        self.addCleanup(window.close)
+        window.show()
+        app.processEvents()
+        stage = window.stage
+        ticks = [20]
+        stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        start = next(QPoint(x, y) for y in range(75, 135) for x in range(100, 145)
+                     if stage._on_pet(QPoint(x, y)))
+        QTest.mousePress(stage, Qt.MouseButton.LeftButton, pos=start)
+        ticks[0] = 60
+        end = start + QPoint(40, -20)
+        QTest.mouseMove(stage, end)
+        stage.simulate_desk("B")
+        self.assertIsNone(stage.press)
+        self.assertEqual(stage.carry.released, 60)
+        ticks[0] = 100
+        QTest.mouseRelease(stage, Qt.MouseButton.LeftButton, pos=end)
+        self.assertEqual(stage.carry.released, 60)
+        ticks[0] = 310
+        stage.fresh()
+        self.assertFalse(stage.workspace_view.visible)
+        ticks[0] = 510
+        stage.fresh()
+        self.assertTrue(stage.workspace_view.visible)
+        self.assertEqual(stage.game.desk, "B")
+        self.assertIsNone(stage.carry)
+        self.assertIs(stage.pose.motion.phase, Phase.SITTING)

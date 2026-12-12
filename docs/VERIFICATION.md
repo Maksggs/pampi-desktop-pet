@@ -89,3 +89,17 @@ by the host, waits for the current body action to settle, and falls back
 to ordinary visibility if the source disappears. Rapid A→B→C, cancelled
 swipe, pinned sleep, input lock through peek, and deleted home are covered
 by tests. This is not a native adapter; the ordinary window is unchanged.
+
+Use `PYTHONPATH=src .venv/bin/python -m pampi --workspace-preview` for the
+A/B/C simulator. It changes no real workspace. The simulator preserves
+desk-owned notes, ignores clicks during a transition and completes a jump
+or drag landing before showing the new desk. Sleep and arrival graphics are
+represented by state labels, not clean animation. 54 tests passed and the
+normal, game preview and workspace preview windows started on native Wayland.
+
+GNOME Shell 46.0 on the Ubuntu development host: read-only session-bus
+introspection of `org.gnome.Shell` exposed `OverviewActive`, not a confirmed
+active workspace ID. [Mutter lists signals on Meta.WorkspaceManager](https://mutter.gnome.org/meta/class.WorkspaceManager.html),
+which [GNOME Shell extensions can access](https://gjs.guide/extensions/overview/architecture.html).
+No extension was installed or enabled and no native signal adapter has
+passed acceptance. Keep these functions off in the normal app.

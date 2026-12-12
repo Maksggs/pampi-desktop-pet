@@ -63,12 +63,13 @@ class Game:
                 pose = self._render(now)
         return pose
 
-    def _stop_games(self, now: int) -> None:
+    def _stop_games(self, now: int, *, keep_carried: bool = False) -> None:
         self.props.advance(now)
         self.queued = None
         self.motion.stop(now)
         self.jump.cancel(now)
-        self.props.cancel_carried(self.desk)
+        if not keep_carried:
+            self.props.cancel_carried(self.desk)
 
     def set_enabled(self, enabled: bool, now: int) -> GamePose:
         self.enabled = enabled
@@ -94,9 +95,12 @@ class Game:
             self._stop_games(now)
         return self.advance(now)
 
+    def workspace_departure(self, now: int) -> None:
+        self._stop_games(now, keep_carried=True)
+
     def move_workspace(self, desk: str, now: int) -> GamePose:
         if desk != self.desk:
-            self._stop_games(now)
+            self.workspace_departure(now)
             self.desk = desk
         return self.advance(now)
 

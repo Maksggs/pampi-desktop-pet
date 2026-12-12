@@ -7,13 +7,14 @@ from .game import Game
 from .jump import JumpPhase
 from .gestures import Carry, Gesture, Press
 from .props import Kind, Status
+from .workspaces import Decision, Workspaces
 
 
 class Stage(QWidget):
     FLOOR = 162
     SIDE = 128
 
-    def __init__(self, sprite: QImage):
+    def __init__(self, sprite: QImage, *, simulate_workspaces: bool = False):
         super().__init__()
         self.setFixedSize(510, 190)
         self.sprite = sprite.scaled(self.SIDE, self.SIDE)
@@ -29,6 +30,14 @@ class Stage(QWidget):
         self.press: Press | None = None
         self.background_press = False
         self.carry: Carry | None = None
+        self.workspaces = Workspaces() if simulate_workspaces else None
+        self.workspace_view = Decision(True, True, None)
+        self.workspace_sleeping = False
+        self.workspace_reaction: str | None = None
+        self._reaction_until = 0
+        if self.workspaces:
+            self.workspaces.attach("A", 0)
+            self.pose = self.game.move_workspace("A", 0)
 
     def fresh(self):
         now = self.now.elapsed()
@@ -40,7 +49,54 @@ class Stage(QWidget):
                 self.game.motion.place_at_rest(x, now)
                 self.carry = None
         self.pose = self.game.advance(now)
+        if self.workspaces:
+            settled = self.carry is None and self.pose.action in ("sitting", "carrying")
+            self.workspace_view = result = self.workspaces.tick(
+                now, sleeping=self.workspace_sleeping, settled_body=settled,
+                quiet=self.game.jump.quiet,
+            )
+            if result.desk is not None and result.desk != self.game.desk:
+                self.pose = self.game.move_workspace(result.desk, now)
+            if result.reaction is not None:
+                self.workspace_reaction = result.reaction
+                self._reaction_until = now + (420 if result.reaction == "workspace_sleep_return" else 300)
+            elif now >= self._reaction_until:
+                self.workspace_reaction = None
         self.update()
+
+    def simulate_desk(self, desk: str):
+        if not self.workspaces:
+            return
+        now = self.now.elapsed()
+        decision = self.workspaces.confirmed(desk, now, sleeping=self.workspace_sleeping)
+        self._apply_workspace_signal(decision, now)
+        self.fresh()
+
+    def simulate_overview(self, active: bool):
+        if not self.workspaces:
+            return
+        now = self.now.elapsed()
+        self._apply_workspace_signal(self.workspaces.overview_changed(active, now), now)
+        self.fresh()
+
+    def _apply_workspace_signal(self, decision: Decision, now: int):
+        if decision.cancel_capture:
+            self._cancel_press()
+            self.status = ""
+            self.workspace_reaction = None
+            self.game.workspace_departure(now)
+
+    def simulate_pin(self, pinned: bool) -> bool:
+        if not self.workspaces:
+            return False
+        now = self.now.elapsed()
+        if pinned and not self.workspaces.pin(now):
+            return False
+        if not pinned:
+            self.workspaces.follow(now)
+        self.fresh()
+        return True
+
 
     def hit_box(self, x, kind):
         dx = 14
@@ -79,6 +135,10 @@ class Stage(QWidget):
         painter.setPen(colors.mid().color())
         painter.drawLine(18, self.FLOOR, self.width() - 18, self.FLOOR)
         pose = self.pose
+        if not self.workspace_view.visible:
+            painter.setPen(colors.text().color())
+            painter.drawText(16, 20, "Пампи вне видимого стола или идёт переход.")
+            return
         x, y, motion = self._anchor()
         x = round(x)
         painter.drawImage(x - self.SIDE // 2, round(y) - self.feet, self.sprite)
@@ -92,18 +152,20 @@ class Stage(QWidget):
             painter.drawText(box, Qt.AlignmentFlag.AlignCenter,
                              "✉" if item.kind is Kind.NOTE else "●")
         holding = self.press is not None and self.press.kind is Gesture.HOLD
-        painter.drawText(16, 20, motion or ("поглаживание" if holding else "") or self.status or
+        painter.drawText(16, 20, motion or self.workspace_reaction
+                         or ("Сон (состояние в симуляторе)" if self.workspace_sleeping else "")
+                         or ("поглаживание" if holding else "") or self.status or
                          f"{pose.action} · кадр {1 + (pose.jump.frame if pose.jump.phase is not JumpPhase.SITTING else pose.motion.frame)}"
                          + (f" · опора {pose.motion.support}" if pose.motion.support else ""))
 
     def mousePressEvent(self, event):
         if event.button() != Qt.MouseButton.LeftButton:
             return super().mousePressEvent(event)
-        if self.carry:
+        self.fresh()
+        if self.carry or not self.workspace_view.interactive:
             event.accept()
             return
         pos = event.position().toPoint()
-        self.fresh()
         item_under_pointer = any(
             item.status is not Status.CARRIED and self.hit_box(item.x, item.kind).contains(pos)
             for item in self.pose.items
@@ -131,6 +193,11 @@ class Stage(QWidget):
     def mouseReleaseEvent(self, event):
         if event.button() != Qt.MouseButton.LeftButton:
             return super().mouseReleaseEvent(event)
+        self.fresh()
+        if not self.workspace_view.interactive:
+            self._cancel_press()
+            event.accept()
+            return
         now = self.now.elapsed()
         pos = event.position().toPoint()
         if self.press:
@@ -165,10 +232,10 @@ class Stage(QWidget):
 
 
 class Preview(QWidget):
-    def __init__(self, reference: QImage):
+    def __init__(self, reference: QImage, *, simulate_workspaces: bool = False):
         super().__init__()
         self.setWindowTitle("Пампи · пробная сцена")
-        self.stage = Stage(reference)
+        self.stage = Stage(reference, simulate_workspaces=simulate_workspaces)
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("ЛКМ по сцене: идти. На Пампи: клик, удержание или перенос."))
         layout.addWidget(self.stage)
@@ -186,14 +253,38 @@ class Preview(QWidget):
         quiet = QCheckBox("Тихо")
         quiet.toggled.connect(lambda on: self._action(lambda now: self.stage.game.set_quiet(on, now)))
         buttons.addWidget(quiet)
+        if simulate_workspaces:
+            desks = QHBoxLayout()
+            layout.addLayout(desks)
+            desks.addWidget(QLabel("Симулятор:"))
+            for name in "ABC":
+                button = QPushButton(name)
+                button.clicked.connect(lambda checked=False, desk=name: self.stage.simulate_desk(desk))
+                desks.addWidget(button)
+            for title, setter in (("Обзор", self.stage.simulate_overview), ("Закрепить", self._pin),
+                                  ("Сон", self._sleep)):
+                toggle = QCheckBox(title)
+                toggle.toggled.connect(setter)
+                if title == "Закрепить":
+                    self.pin_button = toggle
+                desks.addWidget(toggle)
         layout.setSizeConstraint(QVBoxLayout.SizeConstraint.SetFixedSize)
         self.timer = QTimer(self)
         self.timer.setInterval(33)
         self.timer.timeout.connect(self.stage.fresh)
         self.timer.start()
 
+    def _pin(self, enabled):
+        if not self.stage.simulate_pin(enabled):
+            self.pin_button.setChecked(False)
+
+    def _sleep(self, enabled):
+        self.stage.workspace_sleeping = enabled
+        self.stage.fresh()
+
     def _action(self, action):
-        if self.stage.carry or self.stage.press:
+        self.stage.fresh()
+        if self.stage.carry or self.stage.press or not self.stage.workspace_view.interactive:
             return
         self.stage.status = ""
         action(self.stage.now.elapsed())
