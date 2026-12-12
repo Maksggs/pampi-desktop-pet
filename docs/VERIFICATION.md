@@ -72,3 +72,9 @@ within the scene; release, loss of implicit Qt grab, or deactivation starts
 one 5 × 90 ms landing. It does not emit a click on release. No global pointer
 grab or system positioning is used. Static artwork still stands in for
 interaction frames. 40 tests passed; both Wayland smoke tests rendered.
+
+R07 (atlas import preparation): all 47 planned tags are recognized by the
+PNG+JSON validator. The approved reference made a round trip through local
+Aseprite 1.3.18.6-dev and preserved its exact RGBA values. See
+[ATLAS.md](ATLAS.md) for export and coordinate conventions. 46 tests passed.
+A validated one-frame fixture does not fulfill R09's production artwork.
