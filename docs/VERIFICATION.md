@@ -45,3 +45,7 @@ promoting them to default clips. The normal mode still uses the approved referen
 - 25 tests passed on Ubuntu. The new models are not wired into the window.
   Animated paw alignment, trotting, drag and real desktop interaction remain
   open; no visual acceptance is claimed.
+
+R17 (model only): tests cover cancellation before and at take-off, landing
+with quiet mode enabled in flight, and the play/typing guards. The jump does
+not read or move the system cursor and is not exposed by the window yet.

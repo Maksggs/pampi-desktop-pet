@@ -1,0 +1,75 @@
+"""One body clip at a time; a quiet-mode change never interrupts airtime."""
+from dataclasses import dataclass
+from enum import Enum, auto
+
+
+class JumpPhase(Enum):
+    SITTING = auto()
+    CROUCH = auto()
+    AIRBORNE = auto()
+    LANDING = auto()
+    WITHDRAW = auto()
+    QUIET_SETTLE = auto()
+
+
+@dataclass(frozen=True)
+class JumpPose:
+    phase: JumpPhase
+    frame: int
+    progress: float = 0.0
+
+
+class Jump:
+    _fps = {
+        JumpPhase.CROUCH: (2, 100),
+        JumpPhase.AIRBORNE: (2, 100),
+        JumpPhase.LANDING: (2, 100),
+        JumpPhase.WITHDRAW: (3, 100),
+        JumpPhase.QUIET_SETTLE: (3, 90),
+    }
+
+    def __init__(self) -> None:
+        self.phase = JumpPhase.SITTING
+        self.quiet = False
+        self.now = self.started = 0
+
+    def _enter(self, phase: JumpPhase, at: int) -> None:
+        self.phase, self.started = phase, at
+
+    def advance(self, now: int) -> JumpPose:
+        if now < self.now:
+            raise ValueError("monotonic clock moved backwards")
+        self.now = now
+        while self.phase is not JumpPhase.SITTING:
+            count, frame_ms = self._fps[self.phase]
+            duration = count * frame_ms
+            t = now - self.started
+            if t < duration:
+                return JumpPose(self.phase, t // frame_ms, t / duration)
+            next_phase = {
+                JumpPhase.CROUCH: JumpPhase.AIRBORNE,
+                JumpPhase.AIRBORNE: JumpPhase.LANDING,
+                JumpPhase.LANDING: JumpPhase.QUIET_SETTLE if self.quiet else JumpPhase.SITTING,
+                JumpPhase.WITHDRAW: JumpPhase.SITTING,
+                JumpPhase.QUIET_SETTLE: JumpPhase.SITTING,
+            }[self.phase]
+            self._enter(next_phase, self.started + duration)
+        return JumpPose(self.phase, 0)
+
+    def start(self, now: int, *, play_enabled: bool, typing: bool = False) -> bool:
+        self.advance(now)
+        if self.phase is not JumpPhase.SITTING or self.quiet or typing or not play_enabled:
+            return False
+        self._enter(JumpPhase.CROUCH, now)
+        return True
+
+    def cancel(self, now: int) -> JumpPose:
+        self.advance(now)
+        if self.phase is JumpPhase.CROUCH:
+            self._enter(JumpPhase.WITHDRAW, now)
+        return self.advance(now)
+
+    def set_quiet(self, quiet: bool, now: int) -> JumpPose:
+        self.advance(now)
+        self.quiet = quiet
+        return self.cancel(now) if quiet else self.advance(now)
