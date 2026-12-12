@@ -86,6 +86,34 @@
       "blink_half.png",
       "idle.png",
       "idle.png"
+    ],
+    "pet_me": [
+      "idle.png",
+      "idle.png",
+      "blink_half.png",
+      "beg_eyes.png",
+      "beg_eyes.png",
+      "beg_eyes.png",
+      "beg_eyes.png",
+      "beg_eyes.png"
+    ],
+    "pet_me_happy": [
+      "beg_eyes.png",
+      "blink_half.png",
+      "pet_happy.png",
+      "pet_happy.png",
+      "idle.png"
+    ],
+    "beg_yields_to_typing": [
+      "beg_eyes.png",
+      "blink_half.png",
+      "blink_half.png",
+      "idle.png"
+    ],
+    "beg_hover": [
+      "beg_eyes.png",
+      "blink_half.png",
+      "beg_eyes.png"
     ]
   },
   "draft_clips": {
@@ -100,34 +128,6 @@
       "draft_blink_closed.png",
       "wake_one_eye.png",
       "idle.png"
-    ],
-    "pet_me": [
-      "idle.png",
-      "idle.png",
-      "draft_blink_half.png",
-      "draft_beg_eyes.png",
-      "draft_beg_eyes.png",
-      "draft_beg_eyes.png",
-      "draft_beg_eyes.png",
-      "draft_beg_eyes.png"
-    ],
-    "pet_me_happy": [
-      "draft_blink_half.png",
-      "draft_pet_happy.png",
-      "draft_pet_happy.png",
-      "draft_blink_half.png",
-      "idle.png"
-    ],
-    "beg_yields_to_typing": [
-      "draft_beg_eyes.png",
-      "draft_blink_half.png",
-      "draft_blink_half.png",
-      "idle.png"
-    ],
-    "beg_hover": [
-      "draft_beg_eyes.png",
-      "draft_blink_half.png",
-      "draft_beg_eyes.png"
     ],
     "coding": [
       "idle.png",

@@ -79,3 +79,15 @@ class PetTests(unittest.TestCase):
         self.assertEqual(pet.handle(Event.PET_HOLD_END, 960).clip, "rest_no_petting")
         self.assertEqual(pet.handle(Event.PET_HOLD_START, 2000).clip, "sleep_tucked")
         self.assertEqual(pet.rest_lock_until, 10950)
+
+    def test_request_cannot_repeat_immediately_and_early_typing_does_not_flash_big_eyes(self):
+        pet = Pet()
+        pet.handle(Event.ASK_FOR_PETS, 10)
+        pose = pet.handle(Event.TYPING_START, 100)
+        self.assertEqual((pose.clip, pose.frame), ("beg_yields_to_typing", 1))
+        pet.handle(Event.TYPING_STOP, 250)
+        self.assertEqual(pet.handle(Event.ASK_FOR_PETS, 500).clip, "idle")
+        self.assertEqual(pet.handle(Event.ASK_FOR_PETS, 8010).clip, "pet_me")
+        pose = pet.handle(Event.PET_HEAD, 8400)
+        self.assertEqual((pose.clip, pose.frame), ("pet_me_happy", 0))
+        self.assertEqual(pet.pose(8950).clip, "idle")

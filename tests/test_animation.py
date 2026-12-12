@@ -16,9 +16,10 @@ class SourceSpriteTests(unittest.TestCase):
     def test_draft_clips_are_opt_in_and_share_approved_palette(self):
         default = SpriteBank.load()
         drafts = SpriteBank.load(drafts=True)
-        self.assertNotIn("pet_me", default.clips)
+        self.assertNotIn("browser_input", default.clips)
         self.assertIn("blink", drafts.clips)
-        self.assertIn("pet_me", drafts.clips)
+        self.assertIn("browser_input", drafts.clips)
+        self.assertEqual(drafts.clips["pet_me"], default.clips["pet_me"])
         self.assertEqual(drafts.image_for("sleep", 0), default.image_for("sleep", 0))
         self.assertTrue(palette(drafts.image_for("sleep", 0)) <= palette(default.reference))
 
@@ -85,3 +86,15 @@ class SourceSpriteTests(unittest.TestCase):
             src.setPixelColor(red, 10, QColor(red, 0, 0, 255))
         with self.assertRaises(ValueError):
             palette(src)
+
+
+class AskingPoseTests(unittest.TestCase):
+    def test_normal_asking_has_big_eyes_and_matches_the_first_comfort_frame(self):
+        bank = SpriteBank.load()
+        request = bank.clips["pet_me"]
+        reaction = bank.clips["pet_me_happy"]
+        self.assertIs(request[0], bank.reference)
+        self.assertNotEqual(request[-1], bank.reference)
+        self.assertIs(reaction[0], request[-1])
+        self.assertIs(reaction[-1], bank.reference)
+        self.assertLessEqual(palette(request[-1]), palette(bank.reference))

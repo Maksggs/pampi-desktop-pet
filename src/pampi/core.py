@@ -88,6 +88,7 @@ class Pet:
         self.typing = False
         self.pending_wake = False
         self.hover_started: int | None = None
+        self.ask_again_at = now
 
     def _play(self, clip: str, now: int) -> None:
         self.clip, self.started = clip, now
@@ -99,6 +100,12 @@ class Pet:
             self.sleep_started = None
         if clip == "idle":
             self.next_blink = max(self.next_blink, now + 1_000)
+
+    def _leave_beg(self, clip: str, now: int) -> None:
+        # Don't flash widened eyes when attention or typing arrived before
+        # the request's expressive pose was reached.
+        early = CLIPS["pet_me"].frame(now - self.started) < 3
+        self._play(clip, now - (CLIPS[clip].frames[0] if early else 0))
 
     def _advance(self, now: int) -> None:
         if now < self.now:
@@ -143,7 +150,7 @@ class Pet:
             self.typing = True
             self.last_contact = now
             if self.clip == "pet_me":
-                self._play("beg_yields_to_typing", now)
+                self._leave_beg("beg_yields_to_typing", now)
             elif self.clip == "doze_sitting":
                 self._play("wake_early", now)
             elif self.clip == "pet_hold":
@@ -170,7 +177,8 @@ class Pet:
                 self._play("wake_short" if elapsed < 30_000 else "stretch", now)
         elif event is Event.ASK_FOR_PETS:
             self.last_contact = now
-            if self.clip in ("idle", "blink") and not self.typing:
+            if self.clip in ("idle", "blink") and not self.typing and now >= self.ask_again_at:
+                self.ask_again_at = now + 8000
                 self._play("pet_me", now)
         elif event is Event.HOVER_HEAD:
             if (self.clip == "pet_me" and self.hover_started is None
@@ -186,7 +194,10 @@ class Pet:
             head = event is not Event.PET_TAIL
             hold = event is Event.PET_HOLD_START
             if head and self.clip == "pet_me":
-                self._play("pet_hold" if hold else "pet_me_happy", now)
+                if hold:
+                    self._play("pet_hold", now)
+                else:
+                    self._leave_beg("pet_me_happy", now)
             elif head and self.clip == "fall_asleep":
                 self._play("settling_pet", now)
             elif head and self.clip in ("sleep", "sleep_tucked"):
