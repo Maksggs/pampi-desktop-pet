@@ -1,10 +1,26 @@
-"""Local native verification bundle. This script never publishes anything."""
+"""Build and smoke-test a local native candidate. Never installs or publishes it."""
 import argparse
+import os
 from pathlib import Path
 import platform
 import subprocess
 import sys
-import os
+
+
+BINARIES = {
+    "Darwin": "Pampi.app/Contents/MacOS/Pampi",
+    "Windows": "Pampi/Pampi.exe",
+    "Linux": "Pampi/Pampi",
+}
+
+
+def smoke_bundle(bundle: Path, system: str) -> None:
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+    for key in ("PYTHONPATH", "PYTHONHOME"):
+        env.pop(key, None)
+    binary = bundle.resolve() / BINARIES[system]
+    for args in (("--smoke",), ("--smoke", "--game-preview")):
+        subprocess.run([str(binary), *args], cwd=bundle, env=env, timeout=45, check=True)
 
 
 def main():
@@ -13,6 +29,9 @@ def main():
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     out = Path(args.out).resolve()
+    system = platform.system()
+    if system not in BINARIES:
+        parser.error(f"unsupported platform: {system}")
     if out.exists():
         parser.error("output already exists; choose an empty output path")
     out.mkdir(parents=True)
@@ -22,20 +41,14 @@ def main():
         "--workpath", str(out / "build"), "--specpath", str(out / "build"),
         "--distpath", str(out / "bundle"),
     ]
-    system = platform.system()
     if system in ("Windows", "Darwin"):
         package.append("--windowed")
     if system == "Darwin":
         package.extend(("--osx-bundle-identifier", "io.github.maksggs.pampi"))
+        if platform.machine() == "arm64":
+            package.extend(("--target-arch", "arm64"))
     subprocess.run(package + [str(root / "packaging/launcher.py")], cwd=root, check=True)
-    binary = {
-        "Darwin": "Pampi.app/Contents/MacOS/Pampi",
-        "Windows": "Pampi/Pampi.exe",
-        "Linux": "Pampi/Pampi",
-    }[system]
-    env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
-    subprocess.run([str(out / "bundle" / binary), "--smoke"], cwd=out, env=env, timeout=45, check=True)
-    # Native folders stay intact (including executable permissions and macOS symlinks).
+    smoke_bundle(out / "bundle", system)
     print(f"Verification bundle: {out / 'bundle'}")
 
 
