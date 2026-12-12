@@ -1,0 +1,7 @@
+{
+  "uuid": "pampi-workspaces@maksggs.github.io",
+  "name": "Pampi Workspace Source",
+  "description": "Optional read-only workspace IDs for the Pampi preview.",
+  "shell-version": ["46"],
+  "version": 1
+}

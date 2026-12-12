@@ -22,6 +22,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--work-preview", action="store_true", help="Simulate browser/editor events locally")
     parser.add_argument("--editor-events", action="store_true", help="Enable Linux editor IPC in work preview")
     parser.add_argument("--browser-events", action="store_true", help="Enable Linux Chromium IPC in work preview")
+    parser.add_argument("--gnome-workspace-preview", action="store_true", help="Read optional GNOME workspace source")
     parser.add_argument("--probe-overlay", action="store_true", help="Opt in to a local window experiment")
     parser.add_argument("--draft-art", action="store_true", help="Opt in to provisional sprite studies")
     parser.add_argument("--smoke", action="store_true", help="Render one frame and exit")
@@ -32,7 +33,8 @@ def main(argv: list[str] | None = None) -> int:
     qpa = app.platformName()
     mode = window_mode(qpa, probe=args.probe_overlay)
     bank = SpriteBank.load(drafts=args.draft_art)
-    if args.game_preview or args.workspace_preview or args.work_preview or args.editor_events or args.browser_events:
+    if (args.game_preview or args.workspace_preview or args.gnome_workspace_preview
+            or args.work_preview or args.editor_events or args.browser_events):
         if args.work_preview or args.editor_events or args.browser_events:
             from .work_preview import WorkPreview
 
@@ -44,7 +46,13 @@ def main(argv: list[str] | None = None) -> int:
         else:
             from .game_preview import Preview
 
-            preview = Preview(bank.reference, simulate_workspaces=args.workspace_preview)
+            try:
+                preview = Preview(bank.reference,
+                                  simulate_workspaces=args.workspace_preview and not args.gnome_workspace_preview,
+                                  gnome_workspaces=args.gnome_workspace_preview)
+            except ImportError:
+                print("GNOME workspace preview requires QtDBus; ordinary Pampi remains available.", file=sys.stderr)
+                return 2
         preview.show()
         if args.smoke:
             def finish_preview():

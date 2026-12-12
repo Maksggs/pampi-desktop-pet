@@ -8,6 +8,7 @@ from .jump import JumpPhase
 from .gestures import Carry, Gesture, Press
 from .props import Kind, Status
 from .workspaces import Decision, Workspaces
+from .workspace_feed import Snapshot
 
 
 class Stage(QWidget):
@@ -35,6 +36,7 @@ class Stage(QWidget):
         self.workspace_sleeping = False
         self.workspace_reaction: str | None = None
         self._reaction_until = 0
+        self.native_workspace = None
         if self.workspaces:
             self.workspaces.attach("A", 0)
             self.pose = self.game.move_workspace("A", 0)
@@ -85,6 +87,32 @@ class Stage(QWidget):
             self.status = ""
             self.workspace_reaction = None
             self.game.workspace_departure(now)
+
+    def receive_workspace(self, snapshot: Snapshot | None):
+        if not self.workspaces:
+            return
+        now = self.now.elapsed()
+        previous = self.native_workspace
+        if snapshot is None:
+            if self.workspaces.available:
+                self._apply_workspace_signal(self.workspaces.detach(now), now)
+                # A fallback desk is not one of the source-owned desks.
+                self.game.move_workspace("fallback", now)
+            self.native_workspace = None
+        else:
+            if previous is None or previous.epoch != snapshot.epoch:
+                self._apply_workspace_signal(self.workspaces.detach(now), now)
+                self.workspaces.attach(snapshot.active, now)
+            else:
+                for removed in previous.workspaces - snapshot.workspaces:
+                    self.workspaces.remove(removed, now)
+                if snapshot.active != previous.active:
+                    decision = self.workspaces.confirmed(snapshot.active, now, sleeping=self.workspace_sleeping)
+                    self._apply_workspace_signal(decision, now)
+            if previous is None or previous.epoch != snapshot.epoch or previous.overview != snapshot.overview:
+                self._apply_workspace_signal(self.workspaces.overview_changed(snapshot.overview, now), now)
+            self.native_workspace = snapshot
+        self.fresh()
 
     def simulate_pin(self, pinned: bool) -> bool:
         if not self.workspaces:
@@ -232,10 +260,11 @@ class Stage(QWidget):
 
 
 class Preview(QWidget):
-    def __init__(self, reference: QImage, *, simulate_workspaces: bool = False):
+    def __init__(self, reference: QImage, *, simulate_workspaces: bool = False, gnome_workspaces: bool = False):
         super().__init__()
         self.setWindowTitle("Пампи · пробная сцена")
-        self.stage = Stage(reference, simulate_workspaces=simulate_workspaces)
+        self.stage = Stage(reference, simulate_workspaces=simulate_workspaces or gnome_workspaces)
+        self.workspace_source = None
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("ЛКМ по сцене: идти. На Пампи: клик, удержание или перенос."))
         layout.addWidget(self.stage)
@@ -268,11 +297,30 @@ class Preview(QWidget):
                 if title == "Закрепить":
                     self.pin_button = toggle
                 desks.addWidget(toggle)
+        if gnome_workspaces:
+            from .workspace_dbus import WorkspaceSource
+
+            self.stage.receive_workspace(None)
+            self.workspace_source = WorkspaceSource(self.stage.receive_workspace, parent=self)
+            layout.addWidget(QLabel("GNOME: источник столов опционален. Без него работает обычная сцена."))
+            desks = QHBoxLayout()
+            layout.addLayout(desks)
+            self.pin_button = QCheckBox("Закрепить (проба)")
+            self.pin_button.toggled.connect(self._pin)
+            asleep = QCheckBox("Сон (проба)")
+            asleep.toggled.connect(self._sleep)
+            desks.addWidget(self.pin_button)
+            desks.addWidget(asleep)
         layout.setSizeConstraint(QVBoxLayout.SizeConstraint.SetFixedSize)
         self.timer = QTimer(self)
         self.timer.setInterval(33)
         self.timer.timeout.connect(self.stage.fresh)
         self.timer.start()
+
+    def closeEvent(self, event):
+        if self.workspace_source is not None:
+            self.workspace_source.close()
+        super().closeEvent(event)
 
     def _pin(self, enabled):
         if not self.stage.simulate_pin(enabled):
