@@ -170,3 +170,9 @@ document identifiers or change payloads. A browser native messaging host
 should be restricted to the approved extension ID and explicitly supported
 page fields. Prefer a current-user-only endpoint with bounded messages and
 no TCP listener; keep adapters disabled until accepted in their real clients.
+
+P3.B infrastructure now has a tested user-only `QLocalServer` receiver
+for future adapters, with per-endpoint source identity, a 64-byte maximum
+body, timeout, and a lock preventing two app instances replacing the same
+endpoint. It is not started by the normal app or simulator. Adapter
+registration and live client compatibility have not been tested.
