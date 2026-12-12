@@ -42,3 +42,47 @@ class BrowserBridgeTests(unittest.TestCase):
             Path(path).chmod(0o755)
             with self.assertRaises(ValueError):
                 host.endpoint({"XDG_RUNTIME_DIR": path})
+
+
+@unittest.skipUnless(__import__("sys").platform.startswith("linux"), "Linux bridge")
+class NativeStdioToQtTests(unittest.TestCase):
+    def test_subprocess_reaches_real_qt_router_with_only_signal_constants(self):
+        import os
+        import subprocess
+        import sys
+        from unittest.mock import patch
+
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QApplication
+
+        from pampi.work_ipc import WorkPort, linux_work_endpoint
+        from pampi.work_signals import Source, WorkScene
+
+        app = QApplication.instance() or QApplication([])
+        scene = WorkScene()
+        scene.configure(Source.BROWSER, True, 0)
+        observed = []
+
+        def receive(source, body):
+            pose = scene.signal(source, body, len(observed) * 200)
+            observed.append((body, scene.router.current, pose.clip))
+
+        messages = [b'{"event":"activity"}', b'{"event":"activity","query":"fake fixture"}',
+                    b'{"event":"blur"}']
+        framed = b"".join(host.HEADER.pack(len(m)) + m for m in messages)
+        with tempfile.TemporaryDirectory() as runtime, patch.dict(os.environ, {"XDG_RUNTIME_DIR": runtime}):
+            port = WorkPort(Source.BROWSER, linux_work_endpoint(Source.BROWSER, runtime), receive)
+            try:
+                result = subprocess.run([sys.executable, host.__file__], input=framed,
+                                        capture_output=True, timeout=3, check=True)
+                for _ in range(25):
+                    app.processEvents()
+                    if len(observed) == 2:
+                        break
+                    QTest.qWait(8)
+            finally:
+                port.close()
+        self.assertEqual(result.stdout.count(b'{"ok":true}'), 2)
+        self.assertEqual(result.stdout.count(b'{"ok":false}'), 1)
+        self.assertEqual(observed, [(b'{"event":"activity"}', Source.BROWSER, "browser_input"),
+                                    (b'{"event":"blur"}', None, "browser_blur")])

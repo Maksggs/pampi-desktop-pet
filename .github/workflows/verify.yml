@@ -35,6 +35,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libxcb-cursor0 xvfb xauth
+      - uses: actions/setup-node@v4
+        if: runner.os == 'Linux'
+        with:
+          node-version: '22'
+      - name: Check extension event filters
+        if: runner.os == 'Linux'
+        run: node --test integrations/vscode/test.js integrations/chromium/test.js integrations/gnome/test_workspace.mjs
       - run: python -m pip install . PyInstaller==6.12.0
       - run: python -m unittest discover -s tests -v
       - run: python -m pampi --smoke
