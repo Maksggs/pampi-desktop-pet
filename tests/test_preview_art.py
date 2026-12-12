@@ -84,3 +84,32 @@ class PreviewArtTests(unittest.TestCase):
                     signatures[direction].add(bytes(frame.image.constBits()))
                 self.assertEqual(len(signatures[direction]), 8)
         self.assertTrue(signatures["right"].isdisjoint(signatures["left"]))
+
+    def test_right_walk_study_connects_to_same_seated_frame_at_both_ends(self):
+        from pampi.atlas import load_draft_atlas
+
+        atlas = load_draft_atlas(self.bank.reference)
+        art = PreviewArt(self.bank, atlas)
+        start = art.seated(self.bank.reference)
+        self.game.walk_to(146, 10)
+        rising_times = (10, 110, 210, 310)
+        stop_times = (810, 920, 1030, 1140)
+        right_rise = [art.choose(self.game.advance(t)) for t in rising_times]
+        self.assertEqual(right_rise, list(atlas.animation("stand_up", "right").frames))
+        walk = art.choose(self.game.advance(410))
+        self.assertIs(walk, atlas.animation("walk", "right").frames[0])
+        self.assertNotEqual(right_rise[-1].image, walk.image)
+        right_stop = [art.choose(self.game.advance(t)) for t in stop_times]
+        self.assertEqual(right_stop, list(atlas.animation("stop_and_sit", "right").frames))
+        from PySide6.QtGui import QImage
+
+        common = QImage.Format.Format_ARGB32
+        self.assertEqual(right_rise[0].image.convertToFormat(common), start.image.convertToFormat(common))
+        self.assertEqual(right_stop[-1].image.convertToFormat(common), start.image.convertToFormat(common))
+        self.assertEqual(right_rise[0].anchor, start.anchor)
+        self.assertEqual(right_stop[-1].anchor, start.anchor)
+        self.assertIs(art.choose(self.game.advance(1250)).image, self.bank.reference)
+        for frame in right_rise + right_stop:
+            floor = max(y for y in range(230, 256)
+                        if any(frame.image.pixelColor(x, y).alpha() >= 128 for x in range(256)))
+            self.assertLessEqual(abs(frame.anchor[1] - floor), 1)
