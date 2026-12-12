@@ -60,6 +60,10 @@ def main(argv: list[str] | None = None) -> int:
                     png, manifest = args.preview_atlas
                     atlas = validate_atlas(QImage(str(png), "PNG"), json.loads(manifest.read_text(encoding="utf-8")),
                                            bank.reference)
+                elif args.draft_art:
+                    from .atlas import load_draft_atlas
+
+                    atlas = load_draft_atlas(bank.reference)
                 preview = Preview(bank, atlas=atlas,
                                   simulate_workspaces=args.workspace_preview and not args.gnome_workspace_preview,
                                   gnome_workspaces=args.gnome_workspace_preview)

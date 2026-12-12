@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from importlib.resources import files
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -64,6 +65,14 @@ class Atlas:
 
     def animation(self, tag: str, facing: str) -> Animation | None:
         return self.clips.get((tag, facing))
+
+
+def load_draft_atlas(reference: QImage) -> Atlas:
+    """Preview-only sprite study; never auto-load for an ordinary app launch."""
+    root = files("pampi").joinpath("assets")
+    sheet = QImage.fromData(root.joinpath("walk_right_draft.png").read_bytes(), "PNG")
+    document = json.loads(root.joinpath("walk_right_draft.json").read_text(encoding="utf-8"))
+    return validate_atlas(sheet, document, reference)
 
 
 def _ints(value: Any, n: int, field: str) -> tuple[int, ...]:

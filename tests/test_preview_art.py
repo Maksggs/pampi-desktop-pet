@@ -53,3 +53,22 @@ class PreviewArtTests(unittest.TestCase):
         self.assertIs(art.choose(air, carrying=True).image, self.bank.reference)
         self.assertEqual(art.choose(self.game.advance(400)).anchor[0], 108)
         self.assertIs(art.choose(self.game.advance(600)).image, self.bank.reference)
+
+    def test_bundled_walk_draft_plays_all_eight_poses_without_mirroring(self):
+        from pampi.animation import palette
+        from pampi.atlas import load_draft_atlas
+
+        atlas = load_draft_atlas(self.bank.reference)
+        art = PreviewArt(self.bank, atlas)
+        self.game.walk_to(300, 0)
+        files = []
+        for i in range(8):
+            pose = self.game.advance(400 + i * 100)
+            frame = art.choose(pose)
+            self.assertIs(frame, atlas.animation("walk", "right").frames[i])
+            self.assertLessEqual(palette(frame.image), palette(self.bank.reference))
+            files.append(bytes(frame.image.constBits()))
+        self.assertEqual(len(set(files)), 8)
+        self.game.advance(1200)
+        self.game.walk_to(70, 1200)
+        self.assertIs(art.choose(self.game.advance(2050)).image, self.bank.reference)
