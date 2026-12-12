@@ -1,0 +1,53 @@
+import unittest
+
+from pampi.core import Event, Pet
+
+
+class PetTests(unittest.TestCase):
+    def sleep(self):
+        pet = Pet()
+        pet.handle(Event.SLEEP, 0)
+        self.assertEqual(pet.pose(900).clip, "sleep")
+        return pet
+
+    def test_idle_slot_and_blink(self):
+        pet = Pet()
+        self.assertEqual(pet.pose(4299).clip, "idle")
+        self.assertEqual(pet.pose(4300).clip, "blink")
+        self.assertEqual(pet.pose(4370).frame, 1)
+        self.assertEqual(pet.pose(4510).clip, "idle")
+
+    def test_typing_does_not_wake(self):
+        pet = self.sleep()
+        pet.handle(Event.TYPING_START, 1000)
+        self.assertEqual(pet.pose(4000).clip, "sleep")
+
+    def test_short_and_long_wake_boundary(self):
+        for time, expected in ((30_899, "wake_short"), (30_900, "stretch")):
+            pet = self.sleep()
+            self.assertEqual(pet.handle(Event.WAKE, time).clip, expected)
+
+    def test_rest_is_contextual_and_locked(self):
+        pet = self.sleep()
+        self.assertEqual(pet.handle(Event.PET_HEAD, 950).clip, "rest_no_petting")
+        self.assertEqual(pet.handle(Event.PET_HEAD, 1000).clip, "rest_no_petting")
+        self.assertEqual(pet.handle(Event.PET_HEAD, 2000).clip, "sleep_tucked")
+        self.assertEqual(pet.handle(Event.PET_HEAD, 10950).clip, "rest_no_petting")
+
+    def test_wake_waits_for_ground_pose(self):
+        pet = Pet()
+        pet.handle(Event.SLEEP, 0)
+        self.assertEqual(pet.handle(Event.WAKE, 470).clip, "fall_asleep")
+        self.assertEqual(pet.pose(900).clip, "wake_short")
+
+    def test_automatic_sleep_and_explicit_show(self):
+        pet = Pet(auto_sleep_ms=1500)
+        self.assertEqual(pet.pose(1500).clip, "doze_sitting")
+        self.assertEqual(pet.pose(3150).clip, "sleep")
+        self.assertFalse(pet.handle(Event.HIDE, 4000).visible)
+        self.assertEqual(pet.handle(Event.SHOW, 4500).clip, "sleep")
+
+    def test_lost_clock_is_rejected(self):
+        pet = Pet(now=20)
+        with self.assertRaises(ValueError):
+            pet.pose(19)
