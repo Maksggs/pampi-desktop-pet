@@ -24,6 +24,7 @@ class Prop:
     status: Status
     expires: int
     release_at: int | None = None
+    requested: bool = False
 
 
 class Props:
@@ -95,6 +96,14 @@ class Props:
         if item is None or item.kind is not Kind.FOOTPRINT or item.status is not Status.ON_GROUND:
             return False
         self._items[pid] = replace(item, status=Status.OPEN)
+        return True
+
+    def request_note_placement(self, pid: int, desk: str, *, delay: int) -> bool:
+        item = self.current(pid, desk)
+        if (item is None or item.kind is not Kind.NOTE or item.status is not Status.CARRIED
+                or item.release_at is None or item.requested or delay <= 0):
+            return False
+        self._items[pid] = replace(item, release_at=min(item.release_at, self._now + delay), requested=True)
         return True
 
     def dismiss_note(self, pid: int, desk: str) -> bool:

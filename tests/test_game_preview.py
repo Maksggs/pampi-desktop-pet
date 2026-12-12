@@ -323,3 +323,39 @@ class PreviewTests(unittest.TestCase):
         self.assertIs(stage.pose.motion.phase, Phase.WALKING)
         self.assertTrue(stage.pose.motion.fast)
         self.assertEqual(stage.pose.motion.support, "left")
+
+    def test_note_handoff_keeps_clicking_pet_separate_from_opening_and_dismissing(self):
+        app = QApplication.instance() or QApplication([])
+        window = Preview(SpriteBank.load())
+        self.addCleanup(window.close)
+        window.show()
+        app.processEvents()
+        stage = window.stage
+        ticks = [100]
+        stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        pid = stage.game.note(0, carry_for=1000)
+        stage.fresh()
+        start = next(QPoint(x, y) for y in range(75, 135) for x in range(100, 145)
+                     if stage._on_pet(QPoint(x, y)))
+        QTest.mouseClick(stage, Qt.MouseButton.LeftButton, pos=start)
+        self.assertEqual(stage.status, "Пампи кладёт записку.")
+        ticks[0] = 210
+        stage.fresh()
+        item, = stage.pose.items
+        self.assertEqual((item.id, item.status.name), (pid, "ON_GROUND"))
+        pos = stage._item_box(item).center()
+        QTest.mouseClick(stage, Qt.MouseButton.LeftButton, pos=pos)
+        self.assertEqual(stage.status, "Записка: ты сегодня молодец.")
+        ticks[0] = 211
+        QTest.mouseClick(stage, Qt.MouseButton.RightButton, pos=pos)
+        self.assertEqual(stage.status, "Записка закрыта.")
+        self.assertFalse(stage.pose.items)
+        ticks[0] = 1300
+        fresh_pid = stage.game.note(ticks[0])
+        ticks[0] = 1750
+        stage.fresh()
+        item, = stage.pose.items
+        self.assertNotEqual(fresh_pid, pid)
+        QTest.mouseClick(stage, Qt.MouseButton.RightButton, pos=stage._item_box(item).center())
+        self.assertEqual(stage.note_cue[0], "delivery_dismiss")
+        self.assertFalse(stage.pose.items)

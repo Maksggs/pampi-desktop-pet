@@ -208,3 +208,30 @@ class GameTests(unittest.TestCase):
         self.assertEqual(g.motion.destination, 250)
         items = [i for i in g.advance(9500).items if i.kind is Kind.TOY]
         self.assertEqual([(i.id, i.status) for i in items], [(second, Status.CARRIED)])
+
+    def test_requesting_a_carried_note_changes_deadline_once_but_does_not_open_it(self):
+        g = self.game
+        g.set_enabled(True, 0)
+        note = g.note(0, carry_for=1000)
+        self.assertTrue(g.place_carried_note(note, 150))
+        self.assertFalse(g.place_carried_note(note, 200))
+        self.assertFalse(g.click_item(note, 259))
+        item, = g.advance(260).items
+        self.assertEqual((item.id, item.status), (note, Status.ON_GROUND))
+        self.assertFalse(g.place_carried_note(note, 261))
+        self.assertTrue(g.click_item(note, 261))
+        self.assertTrue(g.dismiss_note(note, 262))
+        self.assertEqual(g.advance(1200).items, ())
+
+    def test_quiet_after_handoff_cancels_only_an_unreleased_note(self):
+        g = self.game
+        g.set_enabled(True, 0)
+        first = g.note(0, carry_for=1000)
+        self.assertTrue(g.place_carried_note(first, 150))
+        g.set_quiet(True, 259)
+        self.assertEqual(g.advance(500).items, ())
+        g.set_quiet(False, 501)
+        second = g.note(502)
+        g.place_carried_note(second, 600)
+        item, = g.set_quiet(True, 710).items
+        self.assertEqual((item.id, item.status), (second, Status.ON_GROUND))

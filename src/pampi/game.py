@@ -208,12 +208,17 @@ class Game:
         self.jump.cancel(now)
         self.advance(now)
 
-    def note(self, now: int) -> int | None:
+    def note(self, now: int, *, carry_for: int = 440) -> int | None:
         pose = self.advance(now)
         if not self.ready or pose.action != "sitting":
             return None
         x = min(self.motion.hi, pose.motion.ground_x + 45)
-        return self.props.add(Kind.NOTE, self.desk, x, ttl=20_000, carry_for=440)
+        return self.props.add(Kind.NOTE, self.desk, x, ttl=20_000, carry_for=carry_for)
+
+    def place_carried_note(self, pid: int, now: int) -> bool:
+        pose = self.advance(now)
+        return (self.ready and pose.action == "carrying"
+                and self.props.request_note_placement(pid, self.desk, delay=110))
 
     def toy(self, x: float, now: int) -> int | None:
         pose = self.advance(now)

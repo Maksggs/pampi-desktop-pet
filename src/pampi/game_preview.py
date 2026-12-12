@@ -41,6 +41,8 @@ class Stage(QWidget):
         self.walk_can_tap = False
         self.background_press = False
         self.item_press = None
+        self.note_press = None
+        self.note_cue: tuple[str, int, int] | None = None
         self.carry: Carry | None = None
         self.workspaces = Workspaces() if simulate_workspaces or native_workspaces else None
         self.workspace_view = Decision(True, True, None)
@@ -64,13 +66,21 @@ class Stage(QWidget):
                 self.carry = None
         eligible = (self.workspace_view.interactive and not self.workspace_sleeping
                     and self.carry is None and self.press is None
-                    and self.walk_press is None and self.item_press is None and not self.background_press)
+                    and self.walk_press is None and self.item_press is None
+                    and self.note_press is None and not self.background_press)
         self.pose, outcome = self.hunt.advance(self.game, now, eligible=eligible, floor=self.FLOOR)
         if self._lift_walking_pet(now):
             self.pose = self.game.advance(now)
         if outcome in ("landed", "miss") and eligible and self.hunt.enabled and self.game.ready:
             self.status = "Пампи промахнулась." if outcome == "miss" else "Пампи допрыгнула."
             self._miss_until = now + 1400 if outcome == "miss" else 0
+        if self.note_cue is not None:
+            tag, started, duration = self.note_cue
+            if now - started >= duration:
+                self.note_cue = None
+                if tag == "delivery_click" and self.status == "Пампи кладёт записку.":
+                    placed = any(p.kind is Kind.NOTE and p.status is Status.ON_GROUND for p in self.pose.items)
+                    self.status = "Записка у лапок." if placed else ""
         if self.workspaces:
             settled = self.carry is None and self.pose.action in ("sitting", "carrying")
             self.workspace_view = result = self.workspaces.tick(
@@ -109,6 +119,7 @@ class Stage(QWidget):
             self._cancel_press()
             self.status = ""
             self.workspace_reaction = None
+            self.note_cue = None
             self._pet_started = None
             self._miss_until = 0
             self.game.workspace_departure(now)
@@ -189,6 +200,10 @@ class Stage(QWidget):
         now = self.now.elapsed()
         reaction = ((self.workspace_reaction, now - self._reaction_start)
                     if self.workspace_reaction is not None else None)
+        if reaction is None and self.note_cue is not None and self.game.ready:
+            tag, started, duration = self.note_cue
+            if now - started < duration:
+                reaction = (tag, now - started)
         pet_frame = None
         if self._pet_started is not None:
             elapsed = now - self._pet_started
@@ -227,6 +242,7 @@ class Stage(QWidget):
         if quiet:
             self.hunt.clear(self.game, self.now.elapsed())
             self.walk_press = self.walk_pointer = None
+            self.note_cue = self.note_press = None
         self.game.set_quiet(quiet, self.now.elapsed())
         self.fresh()
 
@@ -237,6 +253,7 @@ class Stage(QWidget):
         self.game.abandon_lift(self.now.elapsed())
         self.background_press = False
         self.item_press = None
+        self.note_press = None
         if self.carry is not None:
             self.carry.drop(self.now.elapsed())
 
@@ -300,6 +317,11 @@ class Stage(QWidget):
                 if self.pose.action == "sitting":
                     self.press = Press(pos.x(), pos.y(), self.now.elapsed())
                     self.status = ""
+                elif self.pose.action == "carrying":
+                    item = next((p for p in self.pose.items
+                                 if p.kind is Kind.NOTE and p.status is Status.CARRIED), None)
+                    if item is not None:
+                        self.note_press = (Press(pos.x(), pos.y(), self.now.elapsed()), item.id)
                 elif self.pose.motion.phase in (Phase.WALKING, Phase.STANDING_PAUSE):
                     self.walk_can_tap = self._on_head(pos)
                     self.walk_press = Press(pos.x(), pos.y(), self.now.elapsed())
@@ -340,6 +362,8 @@ class Stage(QWidget):
         point = event.position().toPoint()
         now = self.now.elapsed()
         self._follow(point, now)
+        if self.note_press is not None:
+            self.note_press[0].track(point.x(), point.y(), now)
         if self.walk_press is not None:
             self._follow_walk(point, now)
         if self.hunt.enabled:
@@ -368,7 +392,10 @@ class Stage(QWidget):
             if item is not None and item.id == pid:
                 if button is Qt.MouseButton.RightButton:
                     if self.game.dismiss_note(pid, now):
-                        self.status = "Пампи забрала записку."
+                        self.status = ("Пампи забрала записку." if item.status is Status.ON_GROUND
+                                       else "Записка закрыта.")
+                        if item.status is Status.ON_GROUND and self.game.ready and self.pose.action == "sitting":
+                            self.note_cue = ("delivery_dismiss", now, 520)
                 elif self.game.click_item(pid, now):
                     self.status = {Kind.NOTE: "Записка: ты сегодня молодец.",
                                    Kind.TOY: "Пампи отдаёт игрушку.",
@@ -378,6 +405,16 @@ class Stage(QWidget):
             return
         if button is Qt.MouseButton.RightButton:
             event.accept()
+            return
+        if self.note_press is not None:
+            (press, pid), self.note_press = self.note_press, None
+            if (press.release(pos.x(), pos.y(), now) is Gesture.CLICK
+                    and self._on_pet(pos) and self._item_at(pos) is None
+                    and self.game.place_carried_note(pid, now)):
+                self.status = "Пампи кладёт записку."
+                self.note_cue = ("delivery_click", now, 360)
+            event.accept()
+            self.fresh()
             return
         if self.walk_press is not None:
             self._follow_walk(pos, now)
@@ -421,6 +458,7 @@ class Stage(QWidget):
             event.accept()
             return
         self.status = ""
+        self.note_cue = None
         self.game.walk_to(pos.x(), now)
         self.fresh()
         event.accept()
@@ -445,7 +483,7 @@ class Preview(QWidget):
         for caption, action in (
             ("Прыжок", lambda now: self.stage.game.request_jump(now)),
             ("Отменить прыжок", lambda now: self.stage.game.cancel_jump(now)),
-            ("Записка", lambda now: self.stage.game.note(now)),
+            ("Записка", lambda now: self.stage.game.note(now, carry_for=1000)),
             ("Игрушка", self._throw),
         ):
             button = QPushButton(caption)
@@ -536,6 +574,7 @@ class Preview(QWidget):
             self.stage.fresh()
             return
         self.stage.status = ""
+        self.stage.note_cue = None
         action(now)
         self.stage.fresh()
 
