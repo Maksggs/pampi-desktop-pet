@@ -148,3 +148,11 @@ fast package check extracts and installs the binary into an isolated XDG
 path with spaces and Cyrillic, launches it, removes app and launcher, and
 verifies that configuration is retained. The normal home directory is not
 modified. See [Ubuntu preview instructions](UBUNTU_PREVIEW.md).
+
+## Local work event contract
+
+P3.B, transport-independent: tests verify separate browser/editor opt-in,
+focus handover, blur, inactivity timeout and sleep preservation. The only
+message field is `event` (activity/pause/blur); the adapter supplies source
+identity out of band. There is no global hook, server, listener or real
+VS Code/browser adapter in this stage. No input text or metadata is accepted.
