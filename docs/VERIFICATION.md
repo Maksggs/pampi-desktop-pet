@@ -142,3 +142,9 @@ Both use seated frames in the compact art set. This does not ship the
 full curled sleep, breathing animation or the planned full-body stretch;
 those studies remain behind `--draft-art`. The two art sets are validated
 against the same palette and may define distinct frames for a common tag.
+
+The Ubuntu preview archive includes an optional user-only installer. The
+fast package check extracts and installs the binary into an isolated XDG
+path with spaces and Cyrillic, launches it, removes app and launcher, and
+verifies that configuration is retained. The normal home directory is not
+modified. See [Ubuntu preview instructions](UBUNTU_PREVIEW.md).
