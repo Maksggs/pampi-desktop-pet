@@ -25,6 +25,8 @@ class MotionPose:
     facing: int
     support: str | None = None
     fast: bool = False
+    turn_to: int | None = None
+    turn_support_frame: int | None = None
 
 
 class Walk:
@@ -57,6 +59,8 @@ class Walk:
         self._next_x = start
         self._pause_requested = False
         self._pause_at_destination = False
+        self._turn_to: int | None = None
+        self._turn_support_frame: int | None = None
         self.on_contact: Callable[[int, float], None] | None = None
 
     def _enter(self, phase: Phase, at: int) -> None:
@@ -82,7 +86,7 @@ class Walk:
             self._enter(Phase.SITTING_DOWN, at)
         elif direction != self.facing:
             self._step_ms = self.STEP_MS
-            self._enter(Phase.TURNING, at)
+            self._begin_turn(at, direction, self.frame)
         else:
             assert self.destination is not None
             distance = abs(self.destination - self.x)
@@ -94,9 +98,14 @@ class Walk:
             delta = min(self.STRIDE, distance)
             self._next_x = self.x + direction * delta
 
-    def _begin_walk(self, at: int) -> None:
+    def _begin_turn(self, at: int, facing: int, support_frame: int | None) -> None:
+        self._turn_to = facing
+        self._turn_support_frame = support_frame
+        self._enter(Phase.TURNING, at)
+
+    def _begin_walk(self, at: int, *, report: bool = True) -> None:
         self._enter(Phase.WALKING, at)
-        self._at_contact(at)
+        self._at_contact(at, report=report)
 
     def advance(self, now: int) -> MotionPose:
         if now < self.now:
@@ -124,12 +133,23 @@ class Walk:
             frames, ms = self.DURATIONS[self.phase]
             end = self.changed + frames * ms
             if now < end:
-                return MotionPose(self.phase, (now - self.changed) // ms, self.x, self.facing)
+                frame = (now - self.changed) // ms
+                if self.phase is Phase.TURNING:
+                    return MotionPose(self.phase, frame, self.x, self.facing,
+                                      turn_to=self._turn_to, turn_support_frame=self._turn_support_frame)
+                return MotionPose(self.phase, frame, self.x, self.facing)
             if self.phase is Phase.SITTING_DOWN:
                 self._enter(Phase.SITTING, end)
                 self._start_if_waiting(end)
+            elif self.phase is Phase.TURNING:
+                assert self._turn_to is not None
+                self.facing = self._turn_to
+                self._turn_to = self._turn_support_frame = None
+                # Retarget at the completed pose, not halfway through. Starting
+                # from this already reported position must not add another print.
+                self._begin_walk(end, report=False)
             elif self._direction() not in (0, self.facing) and self.phase is Phase.RISING:
-                self._enter(Phase.TURNING, end)
+                self._begin_turn(end, self._direction(), None)
             else:
                 self.facing = self._direction() or self.facing
                 self._begin_walk(end)

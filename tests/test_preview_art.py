@@ -186,3 +186,25 @@ class PreviewArtTests(unittest.TestCase):
                 floor = max(y for y in range(230, 256)
                             if any(frame.image.pixelColor(x, y).alpha() >= 128 for x in range(256)))
                 self.assertLessEqual(abs(frame.anchor[1] - floor), 1)
+
+    def test_turn_connects_the_old_and_new_support_without_changing_world_anchor(self):
+        from pampi.atlas import load_draft_atlas
+
+        atlas = load_draft_atlas(self.bank.reference)
+        art = PreviewArt(self.bank, atlas)
+        for old, new, first, target in (("right", "left", 250, 80),
+                                        ("left", "right", 80, 250)):
+            game = Game(64, 446, 130)
+            game.set_enabled(True, 0)
+            game.walk_to(first, 0)
+            game.walk_to(target, 650)
+            poses = [game.advance(t) for t in (800, 890, 980, 1070, 1160)]
+            frames = [art.choose(p) for p in poses]
+            self.assertIs(frames[0], atlas.animation("walk", old).frames[4])
+            self.assertIs(frames[-1], atlas.animation("walk", new).frames[0])
+            self.assertIs(art.choose(game.advance(1250)), frames[-1])
+            self.assertEqual(len({f.image.cacheKey() for f in frames}), 5)
+            self.assertEqual(len({p.motion.ground_x for p in poses}), 1)
+            for pose, frame in zip(poses, frames):
+                y = frame.origin_for(pose.motion.ground_x, 162, 128)[1]
+                self.assertEqual(y + frame.anchor[1] / 2, 162)

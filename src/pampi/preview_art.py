@@ -5,13 +5,12 @@ from .animation import FRAME_SIDE, SpriteBank
 from .atlas import Atlas, Frame
 from .game import GamePose
 from .jump import JumpPhase
-from .motion import Phase
+from .motion import MotionPose, Phase
 
 MOTION = {
     Phase.RISING: ("stand_up", 4),
     Phase.WALKING: ("walk", 8),
     Phase.STANDING_PAUSE: ("walk", 8),
-    Phase.TURNING: ("turn", 5),
     Phase.SITTING_DOWN: ("stop_and_sit", 4),
 }
 POUNCE = {JumpPhase.CROUCH: 0, JumpPhase.AIRBORNE: 2, JumpPhase.LANDING: 4}
@@ -64,6 +63,8 @@ class PreviewArt:
             return self._indexed("cancel_pounce", facing, index, 3)
         if phase is JumpPhase.QUIET_SETTLE:
             return self._indexed("celebrate_quiet", facing, index, 3)
+        if pose.motion.phase is Phase.TURNING:
+            return self._turn_frame(pose.motion, facing)
         if pose.motion.phase in MOTION:
             tag, count = MOTION[pose.motion.phase]
             return self._indexed(tag, facing, pose.motion.frame, count)
@@ -103,6 +104,31 @@ class PreviewArt:
                 left=left, right=right, top=top, base_y=base_y, shift=shift,
             )
         return self.seated(self._ear_images[sleeping])
+
+    def _turn_frame(self, motion: MotionPose, facing: str) -> Frame:
+        if self.atlas is None or motion.turn_to is None:
+            return self.seated(self.bank.reference)
+        clip = self.atlas.animation("turn", facing)
+        if clip is not None and len(clip.frames) == 5:
+            return clip.frames[motion.frame]
+        target = "right" if motion.turn_to == 1 else "left"
+        old_walk = self.atlas.animation("walk", facing)
+        old_rise = self.atlas.animation("stand_up", facing)
+        old_sit = self.atlas.animation("stop_and_sit", facing)
+        new_rise = self.atlas.animation("stand_up", target)
+        new_walk = self.atlas.animation("walk", target)
+        old_pose = old_rise if motion.turn_support_frame is None else old_walk
+        from_rise = motion.turn_support_frame is None
+        first = 3 if from_rise else motion.turn_support_frame
+        selected = ((old_pose, first, 4 if from_rise else 8),
+                    (old_sit, 1, 4), (new_rise, 1, 4),
+                    (new_rise, 2, 4), (new_walk, 0, 8))
+        # An incomplete custom atlas stays honest. Never flip a directional
+        # frame just to fill the missing side.
+        if any(clip is None or len(clip.frames) != count for clip, _, count in selected):
+            return self.seated(self.bank.reference)
+        clip, index, _ = selected[motion.frame]
+        return clip.frames[index]
 
     def _indexed(self, tag: str, facing: str, index: int, count: int) -> Frame:
         if self.atlas is not None:

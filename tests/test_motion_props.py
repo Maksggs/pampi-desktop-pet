@@ -25,6 +25,25 @@ class WalkTests(unittest.TestCase):
         self.assertEqual(walk.advance(1249).ground_x, 16)
         self.assertEqual(walk.advance(1250).facing, -1)
 
+    def test_retarget_during_turn_finishes_pose_without_duplicate_contact(self):
+        walk = Walk(-50, 100, 0)
+        contacts = []
+        walk.on_contact = lambda now, x: contacts.append((now, x))
+        walk.walk_to(80, 0)
+        walk.walk_to(-40, 650)
+        turn = walk.advance(800)
+        self.assertEqual((turn.turn_to, turn.turn_support_frame), (-1, 4))
+        self.assertEqual(walk.walk_to(75, 920).turn_to, -1)
+        back = walk.advance(1250)
+        self.assertEqual((back.phase, back.facing, back.turn_to, back.ground_x),
+                         (Phase.TURNING, -1, 1, 16))
+        moving = walk.advance(1700)
+        self.assertEqual((moving.phase, moving.frame, moving.facing, moving.ground_x),
+                         (Phase.WALKING, 0, 1, 16))
+        self.assertEqual(contacts, [(400, 0), (800, 16)])
+        walk.advance(2100)
+        self.assertEqual(contacts[-1], (2100, 32))
+
     def test_short_final_step_and_bounds_when_frames_are_skipped(self):
         walk = Walk(-30, 30, 0)
         walk.walk_to(250, 0)
