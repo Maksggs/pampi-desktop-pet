@@ -49,7 +49,6 @@ class GameTests(unittest.TestCase):
         self.assertIsNone(g.toy(5, 800))
         g.set_typing(False, 800)
         new = g.note(800)
-        g.advance(1240)
         placed, = g.set_typing(True, 1250).items
         self.assertEqual((placed.id, placed.status), (new, Status.ON_GROUND))
         self.assertTrue(g.click_item(new, 1250))

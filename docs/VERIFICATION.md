@@ -49,3 +49,18 @@ promoting them to default clips. The normal mode still uses the approved referen
 R17 (model only): tests cover cancellation before and at take-off, landing
 with quiet mode enabled in flight, and the play/typing guards. The jump does
 not read or move the system cursor and is not exposed by the window yet.
+
+## Gameplay preview
+
+Run `PYTHONPATH=src .venv/bin/python -m pampi --game-preview` from the checkout.
+This separate fixed-size window lets a click set the walking target, and has
+buttons for a jump, cancellation, note, toy and quiet mode. A click on a
+deposited note does not also set a walking target. No OS cursor movement,
+global input hooks, compositor positioning or persistent preferences are used.
+The normal mode is unchanged. The preview uses the approved static sprite and
+synthetic in-window displacement to inspect timing, not final directional
+art or visual paw alignment. There is no real workspace integration.
+
+35 tests passed on Ubuntu, including event precedence and Qt click routing.
+The normal window and preview both rendered and exited in native Wayland smoke
+tests. Manual desktop acceptance, Windows and macOS are still open.

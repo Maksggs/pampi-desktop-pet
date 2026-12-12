@@ -17,6 +17,7 @@ from .ui_qt import PetWindow
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Pampi desktop pet")
+    parser.add_argument("--game-preview", action="store_true", help="Open the isolated game preview")
     parser.add_argument("--probe-overlay", action="store_true", help="Opt in to a local window experiment")
     parser.add_argument("--draft-art", action="store_true", help="Opt in to provisional sprite studies")
     parser.add_argument("--smoke", action="store_true", help="Render one frame and exit")
@@ -27,6 +28,21 @@ def main(argv: list[str] | None = None) -> int:
     qpa = app.platformName()
     mode = window_mode(qpa, probe=args.probe_overlay)
     bank = SpriteBank.load(drafts=args.draft_art)
+    if args.game_preview:
+        from .game_preview import Preview
+
+        preview = Preview(bank.reference)
+        preview.show()
+        if args.smoke:
+            def finish_preview():
+                image = preview.grab().toImage()
+                print(json.dumps({"qpa": qpa, "preview": True,
+                                  "sprite": [bank.reference.width(), bank.reference.height()],
+                                  "rendered": [image.width(), image.height()]}))
+                app.exit(int(image.isNull()))
+            QTimer.singleShot(100, finish_preview)
+        return app.exec()
+
     if args.smoke:
         window = PetWindow(bank.reference, mode)
         window.show()

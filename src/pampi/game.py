@@ -64,6 +64,7 @@ class Game:
         return pose
 
     def _stop_games(self, now: int) -> None:
+        self.props.advance(now)
         self.queued = None
         self.motion.stop(now)
         self.jump.cancel(now)
