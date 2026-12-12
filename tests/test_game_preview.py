@@ -467,3 +467,58 @@ class PreviewTests(unittest.TestCase):
                     self.assertIs(stage.pose.jump.phase, JumpPhase.SITTING)
                     stage.fresh()
                     self.assertIs(stage.pose.jump.phase, JumpPhase.SITTING)
+
+    def test_footprint_reaction_covers_only_nearby_live_mark(self):
+        from pampi.props import Kind, Status
+
+        app = QApplication.instance() or QApplication([])
+        for x, near in ((118, True), (290, False)):
+            with self.subTest(x=x):
+                window = Preview(SpriteBank.load())
+                self.addCleanup(window.close)
+                stage = window.stage
+                ticks = [20]
+                stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+                pid = stage.game.props.add(Kind.FOOTPRINT, stage.game.desk, x, ttl=350)
+                stage.fresh()
+                box = stage.hit_box(x, Kind.FOOTPRINT)
+                QTest.mouseClick(stage, Qt.MouseButton.LeftButton, pos=box.center())
+                self.assertEqual(stage.trail_cue, (pid, stage.game.desk, 20))
+                ticks[0] = 250
+                stage.fresh()
+                self.assertEqual(stage.pose.motion.ground_x, 130)
+                self.assertIs(stage.pose.motion.phase, Phase.SITTING)
+                self.assertIs(stage._placed_frame()[0].image,
+                              stage.art.bank.image_for("trail_click", 2))
+                covered = stage.grab().toImage().copy(box)
+                cue = stage.trail_cue
+                stage.trail_cue = None
+                uncovered = stage.grab().toImage().copy(box)
+                self.assertEqual(covered != uncovered, near)
+                stage.trail_cue = cue
+                self.assertEqual(stage.pose.items[0].status, Status.OPEN)
+                QTest.mouseClick(stage, Qt.MouseButton.LeftButton, pos=box.center())
+                self.assertEqual(stage.trail_cue, cue)
+                ticks[0] = 350
+                stage.fresh()
+                self.assertIsNone(stage.trail_cue)
+                self.assertIsNone(stage.game.props.current(pid, stage.game.desk))
+
+    def test_footprint_click_while_walking_does_not_replace_the_route(self):
+        from pampi.props import Kind
+
+        app = QApplication.instance() or QApplication([])
+        window = Preview(SpriteBank.load())
+        self.addCleanup(window.close)
+        stage = window.stage
+        ticks = [520]
+        stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        pid = stage.game.props.add(Kind.FOOTPRINT, stage.game.desk, 200, ttl=2400)
+        stage.game.walk_to(350, 0)
+        stage.fresh()
+        target = stage.game.motion.destination
+        QTest.mouseClick(stage, Qt.MouseButton.LeftButton,
+                         pos=stage._item_box(stage.game.props.current(pid, stage.game.desk)).center())
+        self.assertIs(stage.pose.motion.phase, Phase.WALKING)
+        self.assertEqual(stage.game.motion.destination, target)
+        self.assertIsNone(stage.trail_cue)

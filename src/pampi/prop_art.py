@@ -69,3 +69,17 @@ def paint_prop(painter, item, box: QRect, now: int) -> None:
             painter.drawEllipse(box.x() + 3, box.y() + 3, 5, 3)
     finally:
         painter.restore()
+
+def paint_covering_paw(painter, box: QRect, paw_x: int, floor: int) -> None:
+    """A brief foreground paw, attached to the seated paw's position."""
+    x = box.center().x()
+    if abs(x - paw_x) > 12:
+        return
+    painter.save()
+    try:
+        painter.setPen(INK)
+        painter.setBrush(CREAM)
+        painter.drawRoundedRect(QRect(min(paw_x, x) - 5, floor - 4,
+                                      abs(x - paw_x) + 10, 15), 5, 5)
+    finally:
+        painter.restore()

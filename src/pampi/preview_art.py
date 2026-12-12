@@ -3,6 +3,7 @@ from PySide6.QtGui import QImage
 
 from .animation import FRAME_SIDE, SpriteBank
 from .atlas import Atlas, Frame
+from .core import CLIPS
 from .game import GamePose
 from .jump import JumpPhase, JumpPose
 from .motion import MotionPose, Phase
@@ -102,6 +103,9 @@ class PreviewArt:
                 clip = self.atlas.animation(tag, "front")
                 if clip is not None:
                     return clip.frame_at(elapsed)
+            if tag == "trail_click" and not sleeping:
+                index = CLIPS[tag].frame(elapsed)
+                return self.seated(self.bank.image_for(tag, index))
         if sleeping:
             return self.seated(self.bank.image_for("sleep", 0))
         if pet_frame is not None:
