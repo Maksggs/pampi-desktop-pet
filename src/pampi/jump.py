@@ -36,13 +36,18 @@ class Jump:
     def _enter(self, phase: JumpPhase, at: int) -> None:
         self.phase, self.started = phase, at
 
+    @property
+    def phase_ends_at(self) -> int:
+        count, frame_ms = self._fps[self.phase]
+        return self.started + count * frame_ms
+
     def advance(self, now: int) -> JumpPose:
         if now < self.now:
             raise ValueError("monotonic clock moved backwards")
         self.now = now
         while self.phase is not JumpPhase.SITTING:
-            count, frame_ms = self._fps[self.phase]
-            duration = count * frame_ms
+            _, frame_ms = self._fps[self.phase]
+            duration = self.phase_ends_at - self.started
             t = now - self.started
             if t < duration:
                 return JumpPose(self.phase, t // frame_ms, t / duration)

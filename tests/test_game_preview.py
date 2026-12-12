@@ -183,3 +183,43 @@ class PreviewTests(unittest.TestCase):
         frame, rect = stage._placed_frame()
         self.assertIs(frame.image, bank.image_for("idle_pet_head", 1))
         self.assertNotEqual(before.copy(rect), stage.grab().toImage().copy(rect))
+
+    def test_hunt_is_opt_in_and_leaving_scene_does_not_move_cursor(self):
+        from PySide6.QtCore import QEvent, QPointF
+        from PySide6.QtGui import QCursor, QMouseEvent
+        from PySide6.QtWidgets import QCheckBox
+        from pampi.jump import JumpPhase
+
+        app = QApplication.instance() or QApplication([])
+        window = Preview(SpriteBank.load())
+        self.addCleanup(window.close)
+        window.show()
+        app.processEvents()
+        stage = window.stage
+        ticks = [10]
+        stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        option = next(btn for btn in window.findChildren(QCheckBox) if btn.text() == "Охота в сцене")
+        def local_move(x, y):
+            point = QPoint(x, y)
+            event = QMouseEvent(QEvent.Type.MouseMove, QPointF(point),
+                                QPointF(stage.mapToGlobal(point)), Qt.MouseButton.NoButton,
+                                Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+            app.sendEvent(stage, event)
+
+        self.assertFalse(option.isChecked())
+        local_move(192, 154)
+        ticks[0] = 1100
+        stage.fresh()
+        self.assertIs(stage.pose.jump.phase, JumpPhase.SITTING)
+        option.setChecked(True)
+        local_move(197, 154)
+        ticks[0] = 2099
+        stage.fresh()
+        self.assertIs(stage.pose.jump.phase, JumpPhase.SITTING)
+        ticks[0] = 2100
+        stage.fresh()
+        self.assertIs(stage.pose.jump.phase, JumpPhase.CROUCH)
+        cursor = QCursor.pos()
+        app.sendEvent(stage, QEvent(QEvent.Type.Leave))
+        self.assertEqual(QCursor.pos(), cursor)
+        self.assertIs(stage.pose.jump.phase, JumpPhase.WITHDRAW)

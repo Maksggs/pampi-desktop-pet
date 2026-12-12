@@ -7,6 +7,7 @@ from .animation import FRAME_SIDE, SpriteBank
 from .atlas import Atlas
 from .core import CLIPS
 from .game import Game
+from .hunt import Hunt
 from .preview_art import PreviewArt
 from .jump import JumpPhase
 from .gestures import Carry, Gesture, Press
@@ -26,6 +27,8 @@ class Stage(QWidget):
         self._pet_started: int | None = None
         self.game = Game(64, 446, 130)
         self.game.set_enabled(True, 0)
+        self.hunt = Hunt()
+        self._miss_until = 0
         self.now = QElapsedTimer()
         self.now.start()
         self.pose = self.game.advance(0)
@@ -54,7 +57,13 @@ class Stage(QWidget):
             if motion is None:
                 self.game.motion.place_at_rest(x, now)
                 self.carry = None
-        self.pose = self.game.advance(now)
+        eligible = (self.workspace_view.interactive and not self.workspace_sleeping
+                    and self.carry is None and self.press is None
+                    and self.item_press is None and not self.background_press)
+        self.pose, outcome = self.hunt.advance(self.game, now, eligible=eligible, floor=self.FLOOR)
+        if outcome in ("landed", "miss") and eligible and self.hunt.enabled and self.game.ready:
+            self.status = "Пампи промахнулась." if outcome == "miss" else "Пампи допрыгнула."
+            self._miss_until = now + 1400 if outcome == "miss" else 0
         if self.workspaces:
             settled = self.carry is None and self.pose.action in ("sitting", "carrying")
             self.workspace_view = result = self.workspaces.tick(
@@ -94,6 +103,7 @@ class Stage(QWidget):
             self.status = ""
             self.workspace_reaction = None
             self._pet_started = None
+            self._miss_until = 0
             self.game.workspace_departure(now)
 
     def receive_workspace(self, snapshot: Snapshot | None):
@@ -165,7 +175,7 @@ class Stage(QWidget):
         if self.pose.jump.phase is JumpPhase.AIRBORNE:
             p = self.pose.jump.progress
             y -= round(4 * p * (1 - p) * 35)
-        return self.pose.motion.ground_x, y, None
+        return self.hunt.x_for(self.pose), y, None
 
     def _placed_frame(self):
         x, y, motion = self._anchor()
@@ -191,7 +201,25 @@ class Stage(QWidget):
         sy = (pos.y() - box.y()) * FRAME_SIDE // self.SIDE
         return frame.image.pixelColor(sx, sy).alpha() >= 24
 
+    def set_hunt(self, enabled: bool):
+        self.hunt.enabled = enabled
+        self.setMouseTracking(enabled)
+        self.hunt.clear(self.game, self.now.elapsed())
+        self.fresh()
+
+    def leaveEvent(self, event):
+        self.hunt.clear(self.game, self.now.elapsed())
+        self.fresh()
+        super().leaveEvent(event)
+
+    def set_quiet(self, quiet: bool):
+        if quiet:
+            self.hunt.clear(self.game, self.now.elapsed())
+        self.game.set_quiet(quiet, self.now.elapsed())
+        self.fresh()
+
     def _cancel_press(self):
+        self.hunt.clear(self.game, self.now.elapsed())
         self.press = None
         self.background_press = False
         self.item_press = None
@@ -241,8 +269,9 @@ class Stage(QWidget):
         button = event.button()
         if button not in (Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton):
             return super().mousePressEvent(event)
+        self.hunt.clear(self.game, self.now.elapsed())
         self.fresh()
-        if self.carry or not self.workspace_view.interactive:
+        if self.carry or self.hunt.leap is not None or not self.workspace_view.interactive:
             event.accept()
             return
         pos = event.position().toPoint()
@@ -266,7 +295,14 @@ class Stage(QWidget):
             self.carry.follow(pos.x(), pos.y())
 
     def mouseMoveEvent(self, event):
-        self._follow(event.position().toPoint(), self.now.elapsed())
+        point = event.position().toPoint()
+        now = self.now.elapsed()
+        self._follow(point, now)
+        if self.hunt.enabled:
+            allowed = (event.buttons() == Qt.MouseButton.NoButton and self.rect().contains(point)
+                       and self.FLOOR - 44 <= point.y() <= self.FLOOR + 18
+                       and not self._on_pet(point) and self._item_at(point) is None)
+            self.hunt.observe((point.x(), point.y()) if allowed else None, self.game, now)
         self.fresh()
         super().mouseMoveEvent(event)
 
@@ -309,7 +345,9 @@ class Stage(QWidget):
                 self.status = "Пампи довольно щурится."
                 self._pet_started = now
             elif self._on_pet(pos):
-                self.status = "Пампи заметила прикосновение."
+                self.status = ("Пампи: «Это была разминка»." if now < self._miss_until
+                               else "Пампи заметила прикосновение.")
+                self._miss_until = 0
                 self._pet_started = now
             event.accept()
             self.fresh()
@@ -352,8 +390,11 @@ class Preview(QWidget):
             button.clicked.connect(lambda checked=False, a=action: self._action(a))
             buttons.addWidget(button)
         quiet = QCheckBox("Тихо")
-        quiet.toggled.connect(lambda on: self._action(lambda now: self.stage.game.set_quiet(on, now)))
+        quiet.toggled.connect(self.stage.set_quiet)
         buttons.addWidget(quiet)
+        hunt = QCheckBox("Охота в сцене")
+        hunt.toggled.connect(self.stage.set_hunt)
+        buttons.addWidget(hunt)
         if simulate_workspaces:
             desks = QHBoxLayout()
             layout.addLayout(desks)
@@ -413,8 +454,13 @@ class Preview(QWidget):
         self.stage.fresh()
         if self.stage.carry or self.stage.press or not self.stage.workspace_view.interactive:
             return
+        now = self.stage.now.elapsed()
+        self.stage.hunt.clear(self.stage.game, now)
+        if self.stage.hunt.leap is not None:
+            self.stage.fresh()
+            return
         self.stage.status = ""
-        action(self.stage.now.elapsed())
+        action(now)
         self.stage.fresh()
 
     def _throw(self, now):
