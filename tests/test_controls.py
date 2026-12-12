@@ -53,3 +53,40 @@ class ControlTests(unittest.TestCase):
                 ctrl.timer.stop()
                 ctrl.window.close()
                 ctrl.control.close()
+
+    def test_game_menu_opens_one_preview_and_restores_pet_on_close(self):
+        from PySide6.QtWidgets import QMenu, QPushButton
+
+        with TemporaryDirectory() as d:
+            ctrl = Controller(self.app, SpriteBank.load(), window_mode("offscreen"), Path(d) / "settings.json")
+            try:
+                menu = QMenu(ctrl.window)
+                ctrl._game_actions(menu)
+                simple, draft = menu.actions()
+                simple.trigger()
+                preview = ctrl.preview
+                self.assertIsNotNone(preview)
+                self.assertTrue(preview.isVisible())
+                self.assertFalse(ctrl.window.isVisible())
+                self.assertFalse(ctrl.control.isVisible())
+                ctrl.show()  # A second launch requests Show through the same gate.
+                draft.trigger()
+                self.assertIs(ctrl.preview, preview)
+                self.assertFalse(ctrl.window.isVisible())
+                back = next(button for button in preview.findChildren(QPushButton)
+                            if button.text() == "Вернуться к Пампи")
+                back.click()
+                self.assertIsNone(ctrl.preview)
+                self.assertTrue(ctrl.window.isVisible())
+                self.assertFalse(preview.timer.isActive())
+                draft.trigger()
+                self.assertIsNot(ctrl.preview, preview)
+                self.assertIn("черновыми", ctrl.preview.windowTitle())
+                self.assertIsNotNone(ctrl.preview.stage.art.atlas.animation("walk", "left"))
+                ctrl._shutdown()
+                self.assertIsNone(ctrl.preview)
+                self.assertFalse(ctrl.window.isVisible())
+            finally:
+                ctrl._shutdown()
+                ctrl.window.close()
+                ctrl.control.close()

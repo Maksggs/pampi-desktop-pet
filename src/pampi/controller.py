@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QElapsedTimer, QObject, QSignalBlocker, QTimer, Qt
 from PySide6.QtGui import QIcon, QKeySequence, QPixmap, QShortcut
-from PySide6.QtWidgets import QApplication, QDialog, QLabel, QMenu, QPushButton, QSystemTrayIcon, QVBoxLayout
+from PySide6.QtWidgets import QApplication, QDialog, QLabel, QMenu, QMessageBox, QPushButton, QSystemTrayIcon, QVBoxLayout
 
 from .animation import SpriteBank
 from .core import Event, Pet
@@ -18,6 +18,9 @@ class Controller(QObject):
         super().__init__(app)
         self.app, self.bank, self.prefs_path = app, bank, prefs
         self.prefs = Preferences.load(prefs)
+        self.preview = None
+        self.exiting = False
+        self.app.aboutToQuit.connect(self._shutdown)
         self.clock = QElapsedTimer()
         self.clock.start()
         self.pet = Pet()
@@ -26,7 +29,7 @@ class Controller(QObject):
         self.window.setWindowIcon(self.icon)
         self.window.clicked.connect(self.on_click)
         self.window.menu_requested.connect(self.context_menu)
-        self.window.quit_requested.connect(app.quit)
+        self.window.quit_requested.connect(self.quit)
         self.app.setQuitOnLastWindowClosed(False)
         self.frame_key = None
         self.shortcuts = [QShortcut(QKeySequence(key), self.window)
@@ -42,7 +45,7 @@ class Controller(QObject):
         show.clicked.connect(self.show)
         box.addWidget(show)
         quit_button = QPushButton("Закрыть приложение")
-        quit_button.clicked.connect(self.app.quit)
+        quit_button.clicked.connect(self.quit)
         box.addWidget(quit_button)
         self.control.finished.connect(self._control_closed)
         self.tray = None
@@ -52,7 +55,8 @@ class Controller(QObject):
             self.tray.setToolTip("Пампи")
             self.tray_menu = QMenu()
             self.tray_menu.addAction("Показать Пампи", self.show)
-            self.tray_menu.addAction("Закрыть Пампи", self.app.quit)
+            self._game_actions(self.tray_menu)
+            self.tray_menu.addAction("Закрыть Пампи", self.quit)
             self.tray.setContextMenu(self.tray_menu)
             self.tray.activated.connect(self._tray_action)
             self.tray.show()
@@ -65,6 +69,59 @@ class Controller(QObject):
     def _tray_action(self, reason):
         if reason == QSystemTrayIcon.ActivationReason.Trigger:
             self.show()
+
+    def _game_actions(self, menu: QMenu):
+        menu.addAction("Пробная игровая сцена", self.open_game)
+        menu.addAction("Пробная сцена с черновыми анимациями", lambda: self.open_game(drafts=True))
+
+    def open_game(self, *, drafts: bool = False):
+        if self.exiting:
+            return
+        if self.preview is not None:
+            self.preview.show()
+            return
+        from .game_preview import Preview
+
+        try:
+            bank, atlas = self.bank, None
+            if drafts:
+                from .atlas import load_draft_atlas
+
+                bank = SpriteBank.load(drafts=True)
+                atlas = load_draft_atlas(bank.reference)
+            preview = Preview(bank, atlas=atlas, return_to_pet=True)
+        except (OSError, ValueError):
+            QMessageBox.warning(self.window, "Пампи", "Не удалось открыть ресурсы пробной сцены.")
+            return
+        if drafts:
+            preview.setWindowTitle("Пампи · пробная сцена с черновыми анимациями")
+        preview.setWindowIcon(self.icon)
+        self.preview = preview
+        preview.closed.connect(self._game_closed)
+        self.dispatch(Event.HIDE)
+        self.window.hide()
+        with QSignalBlocker(self.control):
+            self.control.hide()
+        preview.show()
+
+    def _game_closed(self):
+        preview, self.preview = self.preview, None
+        if preview is None:
+            return
+        preview.hide()
+        preview.deleteLater()
+        if not self.exiting:
+            self.show()
+
+    def _shutdown(self):
+        self.exiting = True
+        self.timer.stop()
+        if self.preview is not None:
+            self.preview.close()
+
+    def quit(self):
+        self._shutdown()
+        self.app.quit()
 
     def _control_closed(self, result):
         # The corner-case when a hidden pet would become unrecoverable.
@@ -88,6 +145,11 @@ class Controller(QObject):
             self.control.show()
 
     def show(self):
+        if self.exiting:
+            return
+        if self.preview is not None:
+            self.preview.show()
+            return
         self.dispatch(Event.SHOW)
         with QSignalBlocker(self.control):
             self.control.hide()
@@ -128,6 +190,7 @@ class Controller(QObject):
             entry.setCheckable(True)
             entry.setChecked(size == self.prefs.size)
         menu.addSeparator()
+        self._game_actions(menu)
         menu.addAction("Скрыть", self.hide)
-        menu.addAction("Закрыть Пампи", self.app.quit)
+        menu.addAction("Закрыть Пампи", self.quit)
         menu.exec(point)

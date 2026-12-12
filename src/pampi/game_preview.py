@@ -1,5 +1,5 @@
 """Opt-in, self-contained sandbox. The OS sees one ordinary, fixed-size window."""
-from PySide6.QtCore import QEvent, QElapsedTimer, QRect, Qt, QTimer
+from PySide6.QtCore import QEvent, QElapsedTimer, QRect, Signal, Qt, QTimer
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
@@ -328,8 +328,11 @@ class Stage(QWidget):
 
 
 class Preview(QWidget):
+    closed = Signal()
+
     def __init__(self, bank: SpriteBank, *, atlas: Atlas | None = None,
-                 simulate_workspaces: bool = False, gnome_workspaces: bool = False):
+                 simulate_workspaces: bool = False, gnome_workspaces: bool = False,
+                 return_to_pet: bool = False):
         super().__init__()
         self.setWindowTitle("Пампи · пробная сцена")
         self.stage = Stage(bank, atlas=atlas, simulate_workspaces=simulate_workspaces or gnome_workspaces)
@@ -380,6 +383,10 @@ class Preview(QWidget):
             asleep.toggled.connect(self._sleep)
             desks.addWidget(self.pin_button)
             desks.addWidget(asleep)
+        if return_to_pet:
+            back = QPushButton("Вернуться к Пампи")
+            back.clicked.connect(self.close)
+            layout.addWidget(back)
         layout.setSizeConstraint(QVBoxLayout.SizeConstraint.SetFixedSize)
         self.timer = QTimer(self)
         self.timer.setInterval(33)
@@ -387,9 +394,12 @@ class Preview(QWidget):
         self.timer.start()
 
     def closeEvent(self, event):
-        if self.workspace_source is not None:
-            self.workspace_source.close()
         super().closeEvent(event)
+        if event.isAccepted():
+            self.timer.stop()
+            if self.workspace_source is not None:
+                self.workspace_source.close()
+            self.closed.emit()
 
     def _pin(self, enabled):
         if not self.stage.simulate_pin(enabled):
