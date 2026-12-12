@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "Pampi Search Activity",
+  "description": "Optional search-field activity signal sent only to local Pampi.",
+  "version": "0.1.0",
+  "permissions": ["activeTab", "scripting", "nativeMessaging"],
+  "background": {"service_worker": "worker.js"},
+  "action": {"default_title": "Toggle Pampi for this page"}
+}

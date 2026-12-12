@@ -12,7 +12,7 @@ from .work_signals import Signal, Source, WorkScene
 
 
 class WorkPreview(QWidget):
-    def __init__(self, bank, *, editor_events=False):
+    def __init__(self, bank, *, editor_events=False, browser_events=False):
         super().__init__()
         self.setWindowTitle("Пампи · симулятор рабочих сигналов")
         self.scene, self.bank = WorkScene(), bank
@@ -31,6 +31,8 @@ class WorkPreview(QWidget):
             grid.addWidget(toggle, row, 0)
             if source is Source.EDITOR:
                 self.editor_toggle = toggle
+            else:
+                self.browser_toggle = toggle
             for column, (caption, signal) in enumerate((("Активность", Signal.ACTIVITY), ("Уход фокуса", Signal.BLUR)), 1):
                 button = QPushButton(caption)
                 button.setEnabled(False)
@@ -41,14 +43,24 @@ class WorkPreview(QWidget):
             button = QPushButton(title)
             button.clicked.connect(lambda checked=False, e=event: self.command(e))
             grid.addWidget(button, 5, col)
-        self.editor_port = None
-        if editor_events:
+        self.ports = []
+        if editor_events or browser_events:
             if not sys.platform.startswith("linux"):
-                raise RuntimeError("The live editor adapter is an experimental Linux feature")
-            endpoint = linux_work_endpoint(Source.EDITOR, os.environ.get("XDG_RUNTIME_DIR", ""))
-            self.editor_port = WorkPort(Source.EDITOR, endpoint, self._external, parent=self)
-            grid.addWidget(QLabel("VS Code: локальный приём включён (эксперимент)."), 6, 0, 1, 3)
-            self.editor_toggle.setChecked(True)
+                raise RuntimeError("The live adapters are experimental Linux features")
+            try:
+                for source, enabled, toggle in (
+                    (Source.EDITOR, editor_events, self.editor_toggle),
+                    (Source.BROWSER, browser_events, self.browser_toggle),
+                ):
+                    if enabled:
+                        endpoint = linux_work_endpoint(source, os.environ.get("XDG_RUNTIME_DIR", ""))
+                        self.ports.append(WorkPort(source, endpoint, self._external, parent=self))
+                        toggle.setChecked(True)
+            except (OSError, ValueError):
+                for port in self.ports:
+                    port.close()
+                raise
+            grid.addWidget(QLabel("Локальный приём включён (эксперимент)."), 6, 0, 1, 3)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.render)
         self.timer.start(33)
@@ -59,8 +71,8 @@ class WorkPreview(QWidget):
         self.render()
 
     def closeEvent(self, event):
-        if self.editor_port is not None:
-            self.editor_port.close()
+        for port in self.ports:
+            port.close()
         super().closeEvent(event)
 
     def set_source(self, source, on):
