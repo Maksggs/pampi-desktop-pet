@@ -32,3 +32,16 @@ Art studies: `--draft-art` enables nine provisional pose exports, all
 These are pose studies with reused frames, not a finished production sheet.
 Compare the original silhouette and shared paw support at the real scale before
 promoting them to default clips. The normal mode still uses the approved reference.
+
+## P2 model: R14 and R16 (partial)
+
+- The Qt-free movement model bounds the paw reference point, turns or sits at
+  the next alternating support boundary, and finishes a sitting transition
+  before restarting. No artwork is mirrored or repositioned by the model.
+- The item model uses stable IDs, lifetimes, one-time placement events,
+  desk-scoped interactions and independent note/fox actions. Cancelling
+  before placement removes the carried item; a landed item stays until
+  dismissed or expired. No real desktop workspace adapter is implied.
+- 25 tests passed on Ubuntu. The new models are not wired into the window.
+  Animated paw alignment, trotting, drag and real desktop interaction remain
+  open; no visual acceptance is claimed.

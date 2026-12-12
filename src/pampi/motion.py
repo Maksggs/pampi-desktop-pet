@@ -1,0 +1,122 @@
+"""Desktop-independent horizontal motion, measured at the paw ground anchor.
+
+The renderer must align each artwork frame to this anchor. Facing describes
+direction of travel, not a request to mirror an asymmetric sprite.
+"""
+from dataclasses import dataclass
+from enum import Enum, auto
+
+
+class Phase(Enum):
+    SITTING = auto()
+    RISING = auto()
+    WALKING = auto()
+    TURNING = auto()
+    SITTING_DOWN = auto()
+
+
+@dataclass(frozen=True)
+class MotionPose:
+    phase: Phase
+    frame: int
+    ground_x: float
+    facing: int
+    support: str | None = None
+
+
+class Walk:
+    CONTACTS = {0: "left", 4: "right"}
+    STEP_MS = 100
+    STRIDE = 16.0
+    DURATIONS = {
+        Phase.RISING: (4, 100),
+        Phase.TURNING: (5, 90),
+        Phase.SITTING_DOWN: (4, 110),
+    }
+
+    def __init__(self, lo: float, hi: float, start: float, *, now: int = 0):
+        if not lo <= start <= hi:
+            raise ValueError("the ground anchor must be within its bounds")
+        self.lo, self.hi, self.x = lo, hi, start
+        self.facing = 1
+        self.phase = Phase.SITTING
+        self.frame = 0
+        self.now = now
+        self.changed = now
+        self.destination: float | None = None
+        self._contact_x = start
+        self._next_x = start
+
+    def _enter(self, phase: Phase, at: int) -> None:
+        self.phase, self.changed, self.frame = phase, at, 0
+
+    def _direction(self) -> int:
+        return 0 if self.destination is None else (
+            (self.destination > self.x) - (self.destination < self.x)
+        )
+
+    def _at_contact(self, at: int) -> None:
+        direction = self._direction()
+        if not direction:
+            self._enter(Phase.SITTING_DOWN, at)
+        elif direction != self.facing:
+            self._enter(Phase.TURNING, at)
+        else:
+            assert self.destination is not None
+            self._contact_x = self.x
+            delta = min(self.STRIDE, abs(self.destination - self.x))
+            self._next_x = self.x + direction * delta
+
+    def _begin_walk(self, at: int) -> None:
+        self._enter(Phase.WALKING, at)
+        self._at_contact(at)
+
+    def advance(self, now: int) -> MotionPose:
+        if now < self.now:
+            raise ValueError("monotonic clock moved backwards")
+        self.now = now
+        while self.phase is not Phase.SITTING:
+            if self.phase is Phase.WALKING:
+                contact = self.changed + 4 * self.STEP_MS
+                if now < contact:
+                    step = (now - self.changed) // self.STEP_MS
+                    fraction = (now - self.changed) / (4 * self.STEP_MS)
+                    self.x = self._contact_x + (self._next_x - self._contact_x) * fraction
+                    # Preserve the left/right contact across frame updates.
+                    frame = self.frame + step
+                    return MotionPose(self.phase, frame, self.x, self.facing, self.CONTACTS.get(frame))
+                self.x = self._next_x
+                self.frame = (self.frame + 4) % 8
+                self.changed = contact
+                self._at_contact(contact)
+                continue
+            frames, ms = self.DURATIONS[self.phase]
+            end = self.changed + frames * ms
+            if now < end:
+                return MotionPose(self.phase, (now - self.changed) // ms, self.x, self.facing)
+            if self.phase is Phase.SITTING_DOWN:
+                self._enter(Phase.SITTING, end)
+                self._start_if_waiting(end)
+            elif self._direction() not in (0, self.facing) and self.phase is Phase.RISING:
+                self._enter(Phase.TURNING, end)
+            else:
+                self.facing = self._direction() or self.facing
+                self._begin_walk(end)
+        return MotionPose(self.phase, 0, self.x, self.facing)
+
+    def _start_if_waiting(self, at: int) -> None:
+        if self._direction():
+            self.facing = self._direction()
+            self._enter(Phase.RISING, at)
+
+    def walk_to(self, x: float, now: int) -> MotionPose:
+        self.advance(now)
+        self.destination = min(self.hi, max(self.lo, x))
+        if self.phase is Phase.SITTING:
+            self._start_if_waiting(now)
+        return self.advance(now)
+
+    def stop(self, now: int) -> MotionPose:
+        self.advance(now)
+        self.destination = None
+        return self.advance(now)
