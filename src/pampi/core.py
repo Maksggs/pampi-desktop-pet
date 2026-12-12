@@ -43,6 +43,7 @@ class Clip:
 CLIPS: Final = {
     "idle": Clip((200,) * 6, True, None),
     "blink": Clip((70,) * 3),
+    "celebrate": Clip((90,) * 8),
     "tail_flick": Clip((150,) * 6),
     "doze_sitting": Clip((150,) * 5, next_clip="fall_asleep"),
     "fall_asleep": Clip((150,) * 6, next_clip="sleep"),

@@ -204,6 +204,10 @@ class Game:
             now, play_enabled=self.ready, typing=self.typing
         )
 
+    def celebrate(self, now: int) -> bool:
+        pose = self.advance(now)
+        return self.jump.cheer(now, play_enabled=self.ready and pose.action == "sitting")
+
     def cancel_jump(self, now: int) -> None:
         self.jump.cancel(now)
         self.advance(now)

@@ -44,3 +44,21 @@ class JumpTests(unittest.TestCase):
                 pose = jump.cancel(at + 120)
                 self.assertEqual((pose.frame, pose.from_crouch), (1, index))
                 self.assertIsNone(jump.advance(at + 300).from_crouch)
+
+    def test_cheer_is_one_shot_and_early_quiet_prevents_takeoff(self):
+        jump = Jump()
+        self.assertFalse(jump.cheer(0, play_enabled=False))
+        self.assertTrue(jump.cheer(0, play_enabled=True))
+        self.assertFalse(jump.cheer(90, play_enabled=True))
+        quiet = jump.set_quiet(True, 130)
+        self.assertEqual((quiet.phase, quiet.frame, quiet.cheer_lift()), (JumpPhase.CHEER, 6, 0))
+        self.assertIs(jump.advance(310).phase, JumpPhase.SITTING)
+        self.assertFalse(jump.cheer(310, play_enabled=True))
+
+    def test_cheer_finishes_landing_when_quiet_is_enabled_in_air(self):
+        jump = Jump()
+        self.assertTrue(jump.cheer(0, play_enabled=True))
+        self.assertGreater(jump.set_quiet(True, 315).cheer_lift(), 12)
+        self.assertEqual(jump.advance(450).cheer_lift(), 0)
+        self.assertIs(jump.advance(719).phase, JumpPhase.CHEER)
+        self.assertIs(jump.advance(720).phase, JumpPhase.SITTING)

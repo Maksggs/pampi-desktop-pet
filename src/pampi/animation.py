@@ -87,6 +87,9 @@ class SpriteBank:
             return result
 
         stable, studies = load_clips(doc["clips"]), load_clips(preview)
+        half = stable["blink"][0]
+        happy = stable["idle_pet_head"][1]
+        stable["celebrate"] = (reference, half, happy, happy, happy, half, happy, reference)
         tail = {amount: _tail_lift(reference, amount) for amount in (2, 4, 6, 9)}
         glance = _tail_lift(stable["blink"][0], 4)
         stable["tail_flick"] = (reference, tail[2], tail[4], tail[6], tail[2], reference)

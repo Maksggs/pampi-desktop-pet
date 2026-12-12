@@ -82,6 +82,8 @@ class Stage(QWidget):
         if outcome in ("landed", "miss") and eligible and self.hunt.enabled and self.game.ready:
             self.status = "Пампи промахнулась." if outcome == "miss" else "Пампи допрыгнула."
             self._miss_until = now + 1400 if outcome == "miss" else 0
+            if outcome == "landed" and self.game.celebrate(now):
+                self.pose = self.game.advance(now)
         if self.note_cue is not None:
             tag, started, duration = self.note_cue
             if now - started >= duration:
@@ -222,7 +224,7 @@ class Stage(QWidget):
     def _anchor(self):
         if self.carry:
             return self.carry.pose(self.now.elapsed())
-        y = self.FLOOR
+        y = self.FLOOR - self.pose.jump.cheer_lift()
         if self.pose.jump.phase is JumpPhase.AIRBORNE:
             p = self.pose.jump.progress
             y -= round(4 * p * (1 - p) * 35)
@@ -249,13 +251,15 @@ class Stage(QWidget):
         if self._peek_side:
             remaining = max(0.0, min(1.0, (self._reaction_until - now) / WORKSPACE_MS["workspace_peek"]))
             ox += self._peek_side * self.SIDE * 0.75 * remaining ** 2
-        height = self.SIDE
+        inset = 0
         if self.workspace_sleeping:
             phase = CLIPS["sleep"].frame(max(0, now - self._sleep_started))
             inset = (0, 1, 2, 1)[phase]
-            height -= inset
-            oy += frame.anchor[1] * inset / FRAME_SIDE
-        return frame, QRect(round(ox), round(oy), self.SIDE, height)
+        elif self.pose.jump.phase is JumpPhase.CHEER:
+            # Squash on preparation/landing only; keep the exact ground point.
+            inset = (0, 5, 0, 0, 0, 5, 2, 0)[self.pose.jump.frame]
+        oy += frame.anchor[1] * inset / FRAME_SIDE
+        return frame, QRect(round(ox), round(oy), self.SIDE, self.SIDE - inset)
 
     def _on_pet(self, pos):
         frame, box = self._placed_frame()

@@ -432,3 +432,38 @@ class PreviewTests(unittest.TestCase):
         stage.fresh()
         self.assertIs(stage._placed_frame()[0].image, stage.art.bank.image_for("sleep", 0))
         self.assertTrue(stage.workspace_sleeping)
+
+    def test_only_successful_cursor_catch_triggers_one_seated_cheer(self):
+        from pampi.jump import JumpPhase
+
+        app = QApplication.instance() or QApplication([])
+        for target, final_phase in ((190, JumpPhase.CHEER), (220, JumpPhase.SITTING)):
+            with self.subTest(target=target):
+                window = Preview(SpriteBank.load())
+                self.addCleanup(window.close)
+                stage = window.stage
+                ticks = [0]
+                stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+                stage.set_hunt(True)
+                stage.hunt.observe((target, stage.FLOOR - 2), stage.game, 0)
+                ticks[0] = 1000
+                stage.fresh()
+                self.assertIs(stage.pose.jump.phase, JumpPhase.CROUCH)
+                ticks[0] = 1600
+                stage.fresh()
+                self.assertIs(stage.pose.jump.phase, final_phase)
+                if final_phase is JumpPhase.CHEER:
+                    landing_x = stage._anchor()[0]
+                    ticks[0] = 1915
+                    stage.fresh()
+                    x, y, _ = stage._anchor()
+                    self.assertEqual(x, landing_x)
+                    self.assertLess(y, stage.FLOOR)
+                    self.assertEqual(stage._placed_frame()[0].image,
+                                     stage.art.bank.image_for("celebrate", 3))
+                    ticks[0] = 2320
+                    stage.fresh()
+                    self.assertEqual(stage._anchor()[:2], (landing_x, stage.FLOOR))
+                    self.assertIs(stage.pose.jump.phase, JumpPhase.SITTING)
+                    stage.fresh()
+                    self.assertIs(stage.pose.jump.phase, JumpPhase.SITTING)

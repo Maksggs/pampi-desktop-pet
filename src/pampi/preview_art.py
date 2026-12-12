@@ -57,6 +57,11 @@ class PreviewArt:
         if carrying or dropping:
             return self.seated(self.bank.reference)
         phase, index = pose.jump.phase, pose.jump.frame
+        if phase is JumpPhase.CHEER:
+            clip = self.atlas.animation("celebrate", "front") if self.atlas is not None else None
+            if clip is not None and len(clip.frames) == 8:
+                return clip.frames[index]
+            return self.seated(self.bank.image_for("celebrate", index))
         if phase in POUNCE:
             return self._indexed("pounce", facing, POUNCE[phase] + index, 6)
         if phase in (JumpPhase.WITHDRAW, JumpPhase.QUIET_SETTLE):

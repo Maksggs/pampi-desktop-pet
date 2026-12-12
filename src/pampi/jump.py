@@ -10,6 +10,7 @@ class JumpPhase(Enum):
     LANDING = auto()
     WITHDRAW = auto()
     QUIET_SETTLE = auto()
+    CHEER = auto()
 
 
 @dataclass(frozen=True)
@@ -19,6 +20,12 @@ class JumpPose:
     progress: float = 0.0
     from_crouch: int | None = None
 
+    def cheer_lift(self) -> int:
+        if self.phase is not JumpPhase.CHEER:
+            return 0
+        flight = (self.progress * 8 - 2) / 3
+        return round(max(0.0, 4 * flight * (1 - flight)) * 18)
+
 
 class Jump:
     _fps = {
@@ -27,6 +34,7 @@ class Jump:
         JumpPhase.LANDING: (2, 100),
         JumpPhase.WITHDRAW: (3, 100),
         JumpPhase.QUIET_SETTLE: (3, 90),
+        JumpPhase.CHEER: (8, 90),
     }
 
     def __init__(self) -> None:
@@ -60,6 +68,7 @@ class Jump:
                 JumpPhase.LANDING: JumpPhase.QUIET_SETTLE if self.quiet else JumpPhase.SITTING,
                 JumpPhase.WITHDRAW: JumpPhase.SITTING,
                 JumpPhase.QUIET_SETTLE: JumpPhase.SITTING,
+                JumpPhase.CHEER: JumpPhase.SITTING,
             }[self.phase]
             self._enter(next_phase, self.started + duration)
         return JumpPose(self.phase, 0)
@@ -71,11 +80,21 @@ class Jump:
         self._enter(JumpPhase.CROUCH, now)
         return True
 
+    def cheer(self, now: int, *, play_enabled: bool) -> bool:
+        self.advance(now)
+        if self.phase is not JumpPhase.SITTING or self.quiet or not play_enabled:
+            return False
+        self._enter(JumpPhase.CHEER, now)
+        return True
+
     def cancel(self, now: int) -> JumpPose:
         pose = self.advance(now)
         if self.phase is JumpPhase.CROUCH:
             self._withdraw_from = pose.frame
             self._enter(JumpPhase.WITHDRAW, now)
+        elif self.phase is JumpPhase.CHEER and pose.frame < 2:
+            # Skip takeoff when interrupted before the paws leave the floor.
+            self.started = now - 6 * self._fps[JumpPhase.CHEER][1]
         return self.advance(now)
 
     def set_quiet(self, quiet: bool, now: int) -> JumpPose:
