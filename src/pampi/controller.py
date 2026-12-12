@@ -28,6 +28,9 @@ class Controller(QObject):
         self.icon = QIcon(QPixmap.fromImage(bank.reference))
         self.window.setWindowIcon(self.icon)
         self.window.clicked.connect(self.on_click)
+        self.window.hold_started.connect(lambda: self.dispatch(Event.PET_HOLD_START))
+        self.window.hold_ended.connect(lambda: self.dispatch(Event.PET_HOLD_END))
+        self.window.hover_area.connect(self._hover)
         self.window.menu_requested.connect(self.context_menu)
         self.window.quit_requested.connect(self.quit)
         self.app.setQuitOnLastWindowClosed(False)
@@ -131,6 +134,10 @@ class Controller(QObject):
     def dispatch(self, event: Event):
         self.pet.handle(event, self.clock.elapsed())
         self.render()
+
+    def _hover(self, area: str):
+        if area == "head" and self.pet.clip == "pet_me":
+            self.dispatch(Event.HOVER_HEAD)
 
     def on_click(self, area: str):
         if area == "head":

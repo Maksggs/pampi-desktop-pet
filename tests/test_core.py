@@ -51,3 +51,31 @@ class PetTests(unittest.TestCase):
         pet = Pet(now=20)
         with self.assertRaises(ValueError):
             pet.pose(19)
+
+    def test_hover_only_once_and_does_not_extend_beg_deadline(self):
+        pet = Pet()
+        self.assertEqual(pet.handle(Event.HOVER_HEAD, 0).clip, "idle")
+        pet.handle(Event.ASK_FOR_PETS, 100)
+        self.assertEqual(pet.handle(Event.HOVER_HEAD, 799).clip, "pet_me")
+        self.assertEqual(pet.handle(Event.HOVER_HEAD, 800).clip, "beg_hover")
+        self.assertEqual(pet.handle(Event.HOVER_HEAD, 900).frame, 1)
+        self.assertEqual(pet.handle(Event.HOVER_HEAD, 1100).clip, "pet_me")
+        self.assertEqual(pet.handle(Event.HOVER_HEAD, 4799).clip, "pet_me")
+        self.assertEqual(pet.pose(4800).clip, "beg_yields_to_typing")
+
+    def test_hold_ends_once_in_release_and_typing_releases_without_restart(self):
+        pet = Pet()
+        self.assertEqual(pet.handle(Event.PET_HOLD_START, 50).clip, "pet_hold")
+        self.assertEqual(pet.pose(3000).clip, "pet_hold")
+        self.assertEqual(pet.handle(Event.PET_HOLD_END, 3010).clip, "pet_release")
+        self.assertEqual(pet.handle(Event.PET_HOLD_END, 3150).frame, 1)
+        self.assertEqual(pet.pose(3450).clip, "idle")
+        pet.handle(Event.PET_HOLD_START, 3600)
+        self.assertEqual(pet.handle(Event.TYPING_START, 4000).clip, "pet_release")
+
+    def test_hold_does_not_restart_the_rest_lock_or_replace_sleep(self):
+        pet = self.sleep()
+        self.assertEqual(pet.handle(Event.PET_HOLD_START, 950).clip, "rest_no_petting")
+        self.assertEqual(pet.handle(Event.PET_HOLD_END, 960).clip, "rest_no_petting")
+        self.assertEqual(pet.handle(Event.PET_HOLD_START, 2000).clip, "sleep_tucked")
+        self.assertEqual(pet.rest_lock_until, 10950)

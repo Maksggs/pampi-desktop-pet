@@ -9,6 +9,9 @@ from typing import Final
 class Event(Enum):
     PET_HEAD = auto()
     PET_TAIL = auto()
+    PET_HOLD_START = auto()
+    PET_HOLD_END = auto()
+    HOVER_HEAD = auto()
     SLEEP = auto()
     WAKE = auto()
     ASK_FOR_PETS = auto()
@@ -54,6 +57,9 @@ CLIPS: Final = {
     "settling_pet": Clip((120,) * 4, next_clip="sleep"),
     "idle_pet_head": Clip((110,) * 5),
     "idle_touch_tail": Clip((100,) * 4),
+    "beg_hover": Clip((100,) * 3),
+    "pet_hold": Clip((180,) * 2, True, None),
+    "pet_release": Clip((110,) * 4),
 }
 
 
@@ -77,9 +83,11 @@ class Pet:
         self.visible = True
         self.typing = False
         self.pending_wake = False
+        self.hover_started: int | None = None
 
     def _play(self, clip: str, now: int) -> None:
         self.clip, self.started = clip, now
+        self.hover_started = None
         if clip in ("sleep", "sleep_tucked"):
             if self.sleep_started is None:
                 self.sleep_started = now
@@ -112,11 +120,17 @@ class Pet:
 
     def pose(self, now: int) -> Pose:
         self._advance(now)
+        if self.clip == "pet_me" and self.hover_started is not None:
+            elapsed = now - self.hover_started
+            if elapsed < CLIPS["beg_hover"].length:
+                return Pose("beg_hover", CLIPS["beg_hover"].frame(elapsed), self.visible)
         return Pose(self.clip, CLIPS[self.clip].frame(now - self.started), self.visible)
 
     def handle(self, event: Event, now: int) -> Pose:
         self._advance(now)
         if event is Event.HIDE:
+            if self.clip == "pet_hold":
+                self._play("idle", now)
             self.visible = False
         elif event is Event.SHOW:
             self.visible = True
@@ -128,6 +142,8 @@ class Pet:
                 self._play("beg_yields_to_typing", now)
             elif self.clip == "doze_sitting":
                 self._play("wake_early", now)
+            elif self.clip == "pet_hold":
+                self._play("pet_release", now)
         elif event is Event.TYPING_STOP:
             self.typing = False
             self.last_contact = now
@@ -152,16 +168,28 @@ class Pet:
             self.last_contact = now
             if self.clip in ("idle", "blink") and not self.typing:
                 self._play("pet_me", now)
-        elif event in (Event.PET_HEAD, Event.PET_TAIL):
+        elif event is Event.HOVER_HEAD:
+            if (self.clip == "pet_me" and self.hover_started is None
+                    and now - self.started >= 700):
+                # Overlay the look without changing the request's deadline.
+                self.hover_started = now
+        elif event is Event.PET_HOLD_END:
+            if self.clip == "pet_hold":
+                self.last_contact = now
+                self._play("pet_release", now)
+        elif event in (Event.PET_HEAD, Event.PET_TAIL, Event.PET_HOLD_START):
             self.last_contact = now
-            if event is Event.PET_HEAD and self.clip == "pet_me":
-                self._play("pet_me_happy", now)
-            elif event is Event.PET_HEAD and self.clip == "fall_asleep":
+            head = event is not Event.PET_TAIL
+            hold = event is Event.PET_HOLD_START
+            if head and self.clip == "pet_me":
+                self._play("pet_hold" if hold else "pet_me_happy", now)
+            elif head and self.clip == "fall_asleep":
                 self._play("settling_pet", now)
-            elif event is Event.PET_HEAD and self.clip in ("sleep", "sleep_tucked"):
+            elif head and self.clip in ("sleep", "sleep_tucked"):
                 if now >= self.rest_lock_until:
                     self.rest_lock_until = now + 10_000
                     self._play("rest_no_petting", now)
             elif self.clip in ("idle", "blink"):
-                self._play("idle_pet_head" if event is Event.PET_HEAD else "idle_touch_tail", now)
+                name = ("pet_hold" if hold else "idle_pet_head") if head else "idle_touch_tail"
+                self._play(name, now)
         return self.pose(now)

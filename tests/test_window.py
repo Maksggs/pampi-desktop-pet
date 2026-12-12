@@ -44,5 +44,45 @@ class WindowTests(unittest.TestCase):
         window.close()
 
 
+    def test_hold_emits_one_start_and_end_and_no_click(self):
+        from PySide6.QtCore import QEvent, QPointF
+        from PySide6.QtGui import QMouseEvent
+
+        image = QImage(64, 64, QImage.Format.Format_ARGB32)
+        image.fill(QColor("pink"))
+        window = PetWindow(image, window_mode(self.app.platformName()), 64)
+        self.addCleanup(window.close)
+        window.show()
+        events, ticks = [], [10]
+        window._mouse_clock = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        window.clicked.connect(events.append)
+        window.hold_started.connect(lambda: events.append("hold"))
+        window.hold_ended.connect(lambda: events.append("release"))
+
+        def local(event_type, x=20, y=20):
+            pos = QPoint(x, y)
+            event = QMouseEvent(event_type, QPointF(pos), QPointF(window.mapToGlobal(pos)),
+                                Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton,
+                                Qt.KeyboardModifier.NoModifier)
+            self.app.sendEvent(window, event)
+
+        local(QEvent.Type.MouseButtonPress)
+        ticks[0] = 309
+        window._hold_timeout()
+        self.assertEqual(events, [])
+        ticks[0] = 310
+        window._hold_timeout()
+        self.assertEqual(events, ["hold"])
+        local(QEvent.Type.MouseButtonRelease)
+        self.assertEqual(events, ["hold", "release"])
+        local(QEvent.Type.MouseButtonPress)
+        local(QEvent.Type.MouseButtonRelease, 35, 20)
+        self.assertEqual(events, ["hold", "release"])
+        local(QEvent.Type.MouseButtonPress)
+        self.app.sendEvent(window, QEvent(QEvent.Type.WindowDeactivate))
+        local(QEvent.Type.MouseButtonRelease)
+        self.assertEqual(events, ["hold", "release"])
+
+
 if __name__ == "__main__":
     unittest.main()

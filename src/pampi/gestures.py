@@ -12,18 +12,24 @@ class Gesture(Enum):
 
 @dataclass
 class Press:
+    HOLD_MS = 300
+    RADIUS = 8
+
     x: float
     y: float
     started: int
     kind: Gesture = Gesture.PENDING
 
+    def near(self, x: float, y: float) -> bool:
+        return (x - self.x) ** 2 + (y - self.y) ** 2 <= self.RADIUS ** 2
+
     def track(self, x: float, y: float, now: int) -> Gesture:
         if self.kind is Gesture.PENDING:
             # At the timeout the hold has already begun. Motion observed before
             # that timeout wins; exactly 8 px is still within the dead zone.
-            if now - self.started >= 300:
+            if now - self.started >= self.HOLD_MS:
                 self.kind = Gesture.HOLD
-            elif (x - self.x) ** 2 + (y - self.y) ** 2 > 8 ** 2:
+            elif not self.near(x, y):
                 self.kind = Gesture.DRAG
         return self.kind
 

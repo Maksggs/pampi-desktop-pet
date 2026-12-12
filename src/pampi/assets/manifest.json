@@ -76,6 +76,16 @@
       "blink_closed.png",
       "blink_closed.png",
       "blink_closed.png"
+    ],
+    "pet_hold": [
+      "pet_happy.png",
+      "pet_happy.png"
+    ],
+    "pet_release": [
+      "pet_happy.png",
+      "blink_half.png",
+      "idle.png",
+      "idle.png"
     ]
   },
   "draft_clips": {
@@ -164,6 +174,11 @@
       "draft_wake_one_eye.png",
       "idle.png",
       "idle.png"
+    ],
+    "beg_hover": [
+      "draft_beg_eyes.png",
+      "draft_blink_half.png",
+      "draft_beg_eyes.png"
     ]
   }
 }
