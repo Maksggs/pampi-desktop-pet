@@ -113,3 +113,23 @@ class PreviewArtTests(unittest.TestCase):
             floor = max(y for y in range(230, 256)
                         if any(frame.image.pixelColor(x, y).alpha() >= 128 for x in range(256)))
             self.assertLessEqual(abs(frame.anchor[1] - floor), 1)
+
+    def test_bundled_right_pounce_has_distinct_phases_and_left_has_no_mirror(self):
+        from pampi.animation import palette
+        from pampi.atlas import load_draft_atlas
+
+        atlas = load_draft_atlas(self.bank.reference)
+        art = PreviewArt(self.bank, atlas)
+        self.assertTrue(self.game.request_jump(10))
+        poses = [art.choose(self.game.advance(t)) for t in range(10, 610, 100)]
+        self.assertEqual(poses, list(atlas.animation("pounce", "right").frames))
+        self.assertEqual([frame.support for frame in poses],
+                         ["sit", "left_paw", "air", "air", "landing", "landing"])
+        self.assertEqual(len({bytes(frame.image.constBits()) for frame in poses}), 6)
+        for frame in poses:
+            self.assertLessEqual(palette(frame.image), palette(self.bank.reference))
+            self.assertEqual(frame.origin_for(140, 162, 128)[1], 40)
+        self.assertIs(art.choose(self.game.advance(610)).image, self.bank.reference)
+        self.game.motion.facing = -1
+        self.assertTrue(self.game.request_jump(620))
+        self.assertIs(art.choose(self.game.advance(840)).image, self.bank.reference)
