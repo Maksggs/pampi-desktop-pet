@@ -1,5 +1,51 @@
 # Pampi verification log
 
+## 2026-12-13 — Ubuntu control candidate `37fee71`
+
+On Ubuntu 24.04.5 x86_64, 171 Python tests passed before freezing.
+The archive was extracted and the workspace simulator launched offscreen.
+The installer was then tested in a temporary XDG path containing spaces and
+Cyrillic, with no system Python on PATH for launch; uninstall left preferences
+intact. No installation was made into the normal profile.
+
+On the running Wayland session the frozen executable passed:
+
+- `--game-preview --smoke --expect-qpa wayland`: both directional clips loaded
+  without `--draft-art`; source sprite 256 × 256.
+- `--smoke-controls --expect-qpa wayland`: changed size to 128, hid and
+  restored via the tray menu action with temporary preferences.
+- `--probe-wayland-silhouette --smoke --expect-qpa wayland`: opt-in
+  silhouette launched. This did not test real pointer click-through,
+  compositor movement or input focus in another application.
+
+The GNOME 46 sidecar ZIP, separate VS Code VSIX and Chromium test archive all
+matched their recorded SHA-256 digests. The GNOME add-on was not enabled
+during this check. See [GNOME integration](GNOME_WORKSPACES.md) and
+[work signals](WORK_SIGNALS.md) for what those adapters do. A digest check
+does not establish that the add-ons work in the user's normal session.
+
+The previous public test commit `82e6bbe` passed [CI run 49109404997](https://github.com/Maksggs/pampi-desktop-pet/actions/runs/49109404997)
+for Ubuntu x64, Windows x64 and macOS arm64. That is not native interactive
+acceptance, and the later changes above are not covered by that run.
+
+Before publishing:
+
+- Confirm project/art distribution rights and the project license, and
+  complete notices for bundled dependencies on each target.
+- Validate the exact release archives in ordinary clean Windows/macOS
+  sessions: install/app launch, resize/DPI, focus, tray or restoration,
+  uninstall as applicable, and signature/notarization requirements.
+- Keep optional features unpublished or explicitly experimental until their
+  own checks pass: GNOME follow/pin in real workspaces, physical clicks across
+  transparent edges and Chrome-to-Pampi activity in a supported live field.
+- Review remaining draft/reused poses in motion before calling the full
+  animation plan complete. Retain the single shared ≤16 RGBA palette,
+  transparency and 256 × 256 per source frame.
+
+The following entries describe earlier snapshots; the candidate status
+above supersedes their older feature-availability statements.
+
+
 The release matrix starts as **not run**. A launch smoke test does not verify how
 the real desktop dispatches mouse events, focuses windows or handles workspaces.
 
