@@ -1,5 +1,23 @@
 # Pampi verification log
 
+## 2026-12-13, later check — Ubuntu candidate `022a3bb`
+
+The frozen binary in `dist/ubuntu-preview-022a3bb/bundle/Pampi/Pampi`
+ran on Ubuntu 24.04.5 x86_64 using native Wayland. The standard launch
+included the `coding_pet` and `rest_already_tucked` art without a draft
+flag; menu controls changed size and restored the window. Standard game
+preview loaded directional art and the workspace simulator opened as a
+separate scene. These launch checks did not change real workspaces or
+enable GNOME extensions.
+
+All 180 source tests passed before freezing. The archive passed temporary
+install, launch and uninstall while preserving preferences. The archive
+and separate GNOME 46 add-on both matched their SHA-256 files. Scope
+limits from the earlier candidate still apply, except that opt-in click
+routing was confirmed separately in nested Weston below and both work
+adapters passed separate isolated live-client probes (see
+[work signals](WORK_SIGNALS.md)).
+
 ## 2026-12-13 — Ubuntu control candidate `37fee71`
 
 On Ubuntu 24.04.5 x86_64, 171 Python tests passed before freezing.
