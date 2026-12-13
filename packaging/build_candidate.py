@@ -22,7 +22,10 @@ def smoke_bundle(bundle: Path, system: str, *, qpa: str | None = None) -> None:
     for key in ("PYTHONPATH", "PYTHONHOME"):
         env.pop(key, None)
     binary = bundle.resolve() / BINARIES[system]
-    for args in (("--smoke",), ("--smoke", "--game-preview")):
+    runs = [("--smoke",), ("--smoke", "--game-preview")]
+    if qpa:
+        runs.append(("--smoke-controls",))
+    for args in runs:
         subprocess.run([str(binary), *args, *platform_check], cwd=bundle, env=env, timeout=45, check=True)
 
 

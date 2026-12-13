@@ -26,12 +26,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--probe-overlay", action="store_true", help="Opt in to a local window experiment")
     parser.add_argument("--draft-art", action="store_true", help="Opt in to provisional sprite studies")
     parser.add_argument("--smoke", action="store_true", help="Render one frame and exit")
+    parser.add_argument("--smoke-controls", action="store_true", help="Check menu controls with temporary preferences")
     parser.add_argument("--expect-qpa", help="Require a specific Qt backend in smoke mode")
     parser.add_argument("--preview-atlas", nargs=2, type=Path, metavar=("PNG", "JSON"),
                         help="Load an authored atlas in a game or workspace preview only")
     args = parser.parse_args(argv)
-    if args.expect_qpa and not args.smoke:
-        parser.error("--expect-qpa requires --smoke")
+    if args.expect_qpa and not (args.smoke or args.smoke_controls):
+        parser.error("--expect-qpa requires --smoke or --smoke-controls")
+    if args.smoke_controls and (args.smoke or args.game_preview or args.workspace_preview
+                                or args.gnome_workspace_preview or args.work_preview
+                                or args.editor_events or args.browser_events or args.probe_overlay):
+        parser.error("--smoke-controls checks only the normal compact window")
     if args.preview_atlas and (not (args.game_preview or args.workspace_preview or args.gnome_workspace_preview)
                                or args.work_preview or args.editor_events or args.browser_events):
         parser.error("--preview-atlas requires a game or workspace preview")
@@ -55,6 +60,26 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     bank = SpriteBank.load(drafts=args.draft_art)
+    if args.smoke_controls:
+        from tempfile import TemporaryDirectory
+        from .control_probe import check_controls
+
+        with TemporaryDirectory(prefix="Pampi controls ") as scratch:
+            ctrl = Controller(app, bank, mode, Path(scratch) / "settings.json")
+
+            def finish_controls():
+                try:
+                    result = check_controls(ctrl, verify_render)
+                except Exception as exc:
+                    print(f"Pampi control check: {exc}", file=sys.stderr)
+                    app.exit(1)
+                else:
+                    print(json.dumps({"qpa": qpa, **result}))
+                    app.exit(0)
+
+            QTimer.singleShot(100, finish_controls)
+            return app.exec()
+
     if (args.game_preview or args.workspace_preview or args.gnome_workspace_preview
             or args.work_preview or args.editor_events or args.browser_events):
         if args.work_preview or args.editor_events or args.browser_events:

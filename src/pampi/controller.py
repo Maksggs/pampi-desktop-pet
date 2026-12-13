@@ -278,6 +278,13 @@ class Controller(QObject):
             self.frame_key = key
 
     def context_menu(self, point):
+        menu = self.build_context_menu()
+        try:
+            menu.exec(point)
+        finally:
+            menu.deleteLater()
+
+    def build_context_menu(self):
         menu = QMenu(self.window)
         menu.addAction("Погладить", lambda: self.dispatch(Event.PET_HEAD))
         menu.addAction("Попросить посмотреть на меня", lambda: self.dispatch(Event.ASK_FOR_PETS))
@@ -294,4 +301,4 @@ class Controller(QObject):
         self._work_actions(menu.addMenu("Рабочие реакции"))
         menu.addAction("Скрыть", self.hide)
         menu.addAction("Закрыть Пампи", self.quit)
-        menu.exec(point)
+        return menu
