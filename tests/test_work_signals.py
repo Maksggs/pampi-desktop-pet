@@ -139,8 +139,8 @@ class WorkDraftArtTests(unittest.TestCase):
         from pampi.animation import SpriteBank, palette
         from pampi.work_signals import WorkScene
 
-        bank = SpriteBank.load(drafts=True)
-        self.assertNotIn("coding", SpriteBank.load().clips)
+        bank = SpriteBank.load()
+        self.assertIn("coding", SpriteBank.load(drafts=True).clips)
         ref_colors = palette(bank.reference)
         clip = bank.clips["coding"]
         self.assertEqual(len(clip), 6)

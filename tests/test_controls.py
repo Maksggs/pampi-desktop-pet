@@ -139,6 +139,17 @@ class ControlTests(unittest.TestCase):
                 send(Source.EDITOR)
                 self.assertIs(ctrl.work.router.current, Source.EDITOR)
                 self.assertIn("VS Code", ctrl.window.accessibleDescription())
+                idle_sprite = ctrl.window.sprite
+                ticks[0] = 160
+                ctrl.render()
+                self.assertNotEqual(ctrl.window.sprite, idle_sprite)
+                self.assertEqual(ctrl.frame_key[0], ctrl.bank.clips["coding"][1].cacheKey())
+                send(Source.EDITOR, b'{"event":"blur"}\n')
+                self.assertIsNone(ctrl.work.router.current)
+                self.assertEqual(ctrl.frame_key[0], ctrl.bank.clips["coding"][1].cacheKey())
+                ticks[0] = 300
+                ctrl.render()
+                self.assertEqual(ctrl.frame_key[0], ctrl.bank.clips["coding_stop"][0].cacheKey())
                 ctrl.open_game()
                 self.assertIsNone(ctrl.work.router.current)
                 send(Source.EDITOR)
@@ -149,7 +160,7 @@ class ControlTests(unittest.TestCase):
                 send(Source.BROWSER)
                 self.assertIs(ctrl.work.router.current, Source.BROWSER)
                 ctrl.dispatch(Event.SLEEP)
-                ticks[0] = 1000
+                ticks[0] = 1300
                 ctrl.render()
                 send(Source.BROWSER)
                 self.assertEqual(ctrl.pet.clip, "sleep")
