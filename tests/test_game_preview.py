@@ -4,6 +4,7 @@ import unittest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QImage, QPainter
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -494,6 +495,65 @@ class PreviewTests(unittest.TestCase):
         ticks[0] = 1100
         stage.fresh()
         self.assertEqual(stage.workspace_reaction, "workspace_ear")
+
+    def test_workspace_peek_reveals_ear_then_head_and_never_uses_hidden_pixels(self):
+        app = QApplication.instance() or QApplication([])
+        for direction in (-1, 1):
+            with self.subTest(direction=direction):
+                window = Preview(SpriteBank.load(), simulate_workspaces=True)
+                self.addCleanup(window.close)
+                stage = window.stage
+                ticks = [20]
+                stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+                window._peek(True)
+                edge = stage.game.motion.lo + 8 if direction < 0 else stage.game.motion.hi - 8
+                stage.game.motion.place_at_rest(edge, ticks[0])
+                stage.fresh()
+                def draw_pet():
+                    canvas = QImage(stage.size(), QImage.Format.Format_ARGB32)
+                    canvas.fill(0)
+                    frame, box = stage._placed_frame()
+                    painter = QPainter(canvas)
+                    stage._paint_pet(painter, frame, box, ticks[0])
+                    painter.end()
+                    return canvas, box
+                seated, base = draw_pet()
+                stage.simulate_desk("B")
+                ticks[0] = 270
+                stage.fresh()
+                coverages = []
+                for i in range(5):
+                    ticks[0] = 270 + 90 * i
+                    canvas, box = draw_pet()
+                    self.assertEqual(box.size(), base.size())
+                    self.assertFalse(stage._on_pet(box.center()))
+                    # Large bands in source space identify ear/face/body
+                    # without depending on the exact shade of individual pixels.
+                    points = [(x, y) for y in range(max(0, box.top()), stage.height())
+                              for x in range(max(0, box.left()), min(stage.width(), box.right() + 1))
+                              if canvas.pixelColor(x, y).alpha() >= 24]
+                    coverages.append(len(points))
+                    if i < 4:
+                        self.assertTrue(all(y <= stage.FLOOR for _, y in points))
+                    if i == 0:
+                        self.assertLess(max(y - box.y() for _, y in points), 40)
+                    if i == 1:
+                        self.assertGreater(max(y - box.y() for _, y in points), 52)
+                    if i == 4:
+                        self.assertEqual(canvas, seated)
+                self.assertEqual(coverages, sorted(set(coverages)))
+                # Starting a new transition immediately removes the old reveal;
+                # a canceled swipe returns to the same desk with no new clip.
+                stage.simulate_desk("C")
+                self.assertFalse(stage.workspace_view.visible)
+                self.assertIsNone(stage.workspace_reaction)
+                ticks[0] += 20
+                stage.simulate_desk("B")
+                ticks[0] += 250
+                stage.fresh()
+                self.assertTrue(stage.workspace_view.visible)
+                self.assertIsNone(stage.workspace_reaction)
+                self.assertEqual(draw_pet()[0], seated)
 
     def test_workspace_pin_returns_to_sleep_without_starting_hunt(self):
         app = QApplication.instance() or QApplication([])

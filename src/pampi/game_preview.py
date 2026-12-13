@@ -10,7 +10,7 @@ from .game import Game, PICKUP_CONTACT, PICKUP_LENGTH
 from .hunt import Hunt
 from .motion import Phase
 from .preview_art import PreviewArt
-from .workspace_art import WORKSPACE_MS
+from .workspace_art import WORKSPACE_FRAMES, WORKSPACE_MS
 from .jump import JumpPhase
 from .gestures import Carry, Gesture, Press
 from .prop_art import ground_box, paint_covering_paw, paint_prop, prop_box, retrieve_note_box
@@ -23,6 +23,9 @@ class Stage(QWidget):
     FLOOR = 162
     TRAIL_STATUS = "Пампи делает вид, что след не её."
     SIDE = 128
+    # Pixel shifts on the virtual canvas, not the top-level window. The
+    # foreground edge hides the body until it clears the floor line.
+    PEEK_STEPS = ((20, 98), (14, 58), (8, 14), (3, 4), (0, 0))
     WORKSPACE_CAPTION = {"workspace_ear": "Пампи заметила новый стол.",
                          "workspace_peek": "Пампи появляется у края сцены.",
                          "workspace_sleep_return": "Пампи всё ещё спит."}
@@ -335,9 +338,10 @@ class Stage(QWidget):
                                 pet_frame=pet_frame, carry_phase=carry_phase,
                                 carry_entry=self._carry_entry)
         ox, oy = frame.origin_for(x, y, self.SIDE)
-        if self._peek_side:
-            remaining = max(0.0, min(1.0, (self._reaction_until - now) / WORKSPACE_MS["workspace_peek"]))
-            ox += self._peek_side * self.SIDE * 0.75 * remaining ** 2
+        if (peek := self._peek_step(now)) is not None:
+            dx, dy = self.PEEK_STEPS[peek]
+            ox += self._peek_side * dx
+            oy += dy
         inset = 0
         if self.workspace_sleeping:
             phase = CLIPS["sleep"].frame(max(0, now - self._sleep_started))
@@ -348,7 +352,26 @@ class Stage(QWidget):
         oy += frame.anchor[1] * inset / FRAME_SIDE
         return frame, QRect(round(ox), round(oy), self.SIDE, self.SIDE - inset)
 
+    def _peek_step(self, now):
+        age = now - self._reaction_start
+        if self._peek_side and 0 <= age < WORKSPACE_MS["workspace_peek"]:
+            return age // WORKSPACE_FRAMES["workspace_peek"][1]
+        return None
+
+    def _paint_pet(self, painter, frame, box, now):
+        peek = self._peek_step(now)
+        if peek is None or peek == len(self.PEEK_STEPS) - 1:
+            painter.drawImage(box, frame.image)
+            return
+        painter.save()
+        painter.setClipRect(QRect(0, 0, self.width(), self.FLOOR + 1),
+                            Qt.ClipOperation.IntersectClip)
+        painter.drawImage(box, frame.image)
+        painter.restore()
+
     def _on_pet(self, pos):
+        if self._peek_step(self.now.elapsed()) is not None:
+            return False
         frame, box = self._placed_frame()
         if not box.contains(pos):
             return False
@@ -409,7 +432,7 @@ class Stage(QWidget):
         _, _, motion = self._anchor()
         now = self.now.elapsed()
         frame, pet_box = self._placed_frame(now)
-        painter.drawImage(pet_box, frame.image)
+        self._paint_pet(painter, frame, pet_box, now)
         painter.setPen(colors.text().color())
         for item in self._paint_order():
             paint_prop(painter, item, self._item_box(item, pet_box, now, pet_frame=frame), now)
