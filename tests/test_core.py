@@ -32,7 +32,18 @@ class PetTests(unittest.TestCase):
         self.assertEqual(pet.handle(Event.PET_HEAD, 950).clip, "rest_no_petting")
         self.assertEqual(pet.handle(Event.PET_HEAD, 1000).clip, "rest_no_petting")
         self.assertEqual(pet.handle(Event.PET_HEAD, 2000).clip, "sleep_tucked")
-        self.assertEqual(pet.handle(Event.PET_HEAD, 10950).clip, "rest_no_petting")
+        self.assertEqual(pet.handle(Event.PET_HEAD, 10950).clip, "rest_already_tucked")
+        self.assertEqual(pet.handle(Event.PET_HOLD_START, 11080).frame, 1)
+        self.assertEqual(pet.handle(Event.TYPING_START, 11100).frame, 1)
+        self.assertEqual(pet.handle(Event.PET_HOLD_END, 11120).frame, 1)
+        self.assertEqual(pet.pose(11310).clip, "sleep_tucked")
+
+    def test_explicit_wake_finishes_the_tucked_twitch(self):
+        pet = self.sleep()
+        pet.handle(Event.PET_HEAD, 950)
+        pet.handle(Event.PET_HEAD, 10950)
+        self.assertEqual(pet.handle(Event.WAKE, 11080).clip, "rest_already_tucked")
+        self.assertEqual(pet.pose(11310).clip, "wake_short_tucked")
 
     def test_wake_before_body_lowers_uses_current_eyelid_phase(self):
         for at, first, duration in ((149, 1, 200), (150, 0, 300), (299, 0, 300)):

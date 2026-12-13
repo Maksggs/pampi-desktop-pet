@@ -10,6 +10,7 @@ from typing import Any
 from PySide6.QtGui import QImage
 
 from .core import CLIPS
+from .workspace_art import _ear_tilt
 
 FRAME_SIDE = 256
 MAX_COLORS = 16
@@ -117,6 +118,16 @@ class SpriteBank:
         glance = _tail_lift(stable["blink"][0], 4)
         stable["tail_flick"] = (reference, tail[2], tail[4], tail[6], tail[2], reference)
         stable["idle_touch_tail"] = (tail[9], glance, tail[2], reference)
+        # Small folded-ear motion while lying down; the tail and paws
+        # stay untouched, even when the nose was already hidden.
+        def folded_twitch(base: QImage) -> QImage:
+            return _ear_tilt(base.convertToFormat(QImage.Format.Format_ARGB32),
+                             left=16, right=98, top=92, base_y=121, shift=-5)
+
+        rest = stable["rest_no_petting"]
+        tucked = stable["sleep_tucked"][0]
+        stable["rest_no_petting"] = (rest[0], folded_twitch(rest[0]), *rest[2:])
+        stable["rest_already_tucked"] = (tucked, folded_twitch(tucked), tucked)
         return cls(reference, stable | studies if drafts else stable)
 
     def image_for(self, clip: str, frame: int) -> QImage:

@@ -92,6 +92,20 @@ class SourceSpriteTests(unittest.TestCase):
         self.assertEqual(bank.clips["settling_pet"][-1], sleep[0])
         self.assertEqual(bank.clips["rest_no_petting"][-1], bank.clips["sleep_tucked"][0])
 
+    def test_rest_twitch_does_not_uncover_the_tucked_nose_or_move_the_paws(self):
+        for drafts in (False, True):
+            bank = SpriteBank.load(drafts=drafts)
+            for tag, from_tag in (("rest_no_petting", "sleep"),
+                                  ("rest_already_tucked", "sleep_tucked")):
+                frames = bank.clips[tag]
+                self.assertIs(frames[0], bank.clips[from_tag][0])
+                self.assertIs(frames[-1], bank.clips["sleep_tucked"][0])
+                self.assertNotEqual(frames[0], frames[1])
+                self.assertLessEqual(palette(frames[1]), palette(bank.reference))
+                changed = [(x, y) for y in range(256) for x in range(256)
+                           if frames[0].pixel(x, y) != frames[1].pixel(x, y)]
+                self.assertTrue(all(16 <= x < 98 and 92 <= y < 121 for x, y in changed))
+
     def test_long_stretch_uses_distinct_grounded_poses(self):
         bank = SpriteBank.load()
         frames = bank.clips["stretch"]

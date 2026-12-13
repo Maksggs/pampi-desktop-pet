@@ -132,7 +132,8 @@ class WorkScene:
         if change is not None:
             self.browser_pending = (change.current is Source.BROWSER and self.pet.visible
                                     and self.pet.clip not in ("sleep", "sleep_tucked", "fall_asleep",
-                                                              "rest_no_petting", *SETTLING_REACTIONS))
+                                                              "rest_no_petting", "rest_already_tucked",
+                                                              *SETTLING_REACTIONS))
 
     def configure(self, source: Source, enabled: bool, now: int) -> WorkPose:
         self._apply(self.router.configure(source, enabled, now), now)

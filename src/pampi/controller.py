@@ -362,7 +362,7 @@ class Controller(QObject):
                 self.desk_reaction = None
             else:
                 frame = self.desk_art.image(tag, age, frame)
-        low_head = (asleep or pose.clip in ("rest_no_petting", "settling_pet_curled")
+        low_head = (asleep or pose.clip in ("rest_no_petting", "rest_already_tucked", "settling_pet_curled")
                     or (pose.clip in ("wake_short_tucked", "stretch_tucked") and pose.frame == 0)
                     or (pose.clip == "fall_asleep" and pose.frame >= 2)
                     or (pose.clip == "settling_pet" and pose.frame != 1)
