@@ -48,6 +48,7 @@ class Stage(QWidget):
         self.item_press = None
         self.note_press = None
         self.note_cue: tuple[str, int, int] | None = None
+        self.toy_cue: tuple[int, str, int] | None = None
         self.closing_note: tuple[Prop, int] | None = None
         self.trail_cue: tuple[int, str, int] | None = None
         self.carry: Carry | None = None
@@ -104,6 +105,13 @@ class Stage(QWidget):
                 p.kind is Kind.NOTE and p.status is Status.CARRIED for p in self.pose.items):
             self.status = ("Записка у лапок." if any(
                 p.kind is Kind.NOTE and p.status is Status.ON_GROUND for p in self.pose.items) else "")
+        if self.toy_cue is not None and self._toy_visual(now) is None:
+            pid, desk, _ = self.toy_cue
+            toy = self.game.props.current(pid, desk)
+            self.toy_cue = None
+            if self.status == "Пампи отдаёт игрушку.":
+                self.status = ("Игрушка у лапок." if toy and toy.status is Status.ON_GROUND
+                               and desk == self.game.desk and self.workspace_view.interactive else "")
         if self.trail_cue is not None and self._trail_visual(now) is None:
             self.trail_cue = None
             if self.status == self.TRAIL_STATUS:
@@ -172,7 +180,7 @@ class Stage(QWidget):
             self.status = ""
             self.workspace_reaction = None
             self._peek_side = 0
-            self.note_cue = self.trail_cue = self.closing_note = None
+            self.note_cue = self.toy_cue = self.trail_cue = self.closing_note = None
             self._pet_started = None
             self._miss_until = 0
             self.game.workspace_departure(now)
@@ -252,6 +260,18 @@ class Stage(QWidget):
             return item, age
         return None
 
+    def _toy_visual(self, now):
+        if (self.toy_cue is None or not self.workspace_view.interactive or self.workspace_sleeping
+                or not self.game.ready or self.carry is not None
+                or self.pose.motion.phase is not Phase.SITTING or self.pose.jump.phase is not JumpPhase.SITTING):
+            return None
+        pid, desk, started = self.toy_cue
+        age = now - started
+        if desk == self.game.desk and 0 <= age < CLIPS["toy_offer"].length:
+            if self.game.props.current(pid, desk) is not None:
+                return age
+        return None
+
     def _trail_visual(self, now):
         if (self.trail_cue is None or not self.workspace_view.interactive
                 or self.workspace_sleeping or not self.game.ready or self.carry is not None
@@ -285,6 +305,8 @@ class Stage(QWidget):
             tag, started, duration = self.note_cue
             if now - started < duration:
                 reaction = (tag, now - started)
+        if reaction is None and (offer := self._toy_visual(now)) is not None:
+            reaction = ("toy_offer", offer)
         if reaction is None and (trail := self._trail_visual(now)) is not None:
             reaction = ("trail_click", trail[1])
         pet_frame = None
@@ -503,7 +525,10 @@ class Stage(QWidget):
                     self.status = {Kind.NOTE: "Записка: ты сегодня молодец.",
                                    Kind.TOY: "Пампи отдаёт игрушку.",
                                    Kind.FOOTPRINT: self.TRAIL_STATUS}[item.kind]
-                    if item.kind is Kind.FOOTPRINT and self.pose.action == "sitting":
+                    if item.kind is Kind.TOY:
+                        self.toy_cue = (item.id, self.game.desk, now)
+                        self._pet_started = None
+                    elif item.kind is Kind.FOOTPRINT and self.pose.action == "sitting":
                         self.trail_cue = (item.id, self.game.desk, now)
             event.accept()
             self.fresh()

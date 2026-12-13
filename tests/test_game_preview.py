@@ -33,6 +33,43 @@ class PreviewTests(unittest.TestCase):
         self.assertIs(stage.pose.motion.phase, Phase.RISING)
         self.assertFalse(window.grab().isNull())
 
+    def test_clicking_carried_toy_plays_one_offer_and_places_same_item(self):
+        from pampi.props import Kind, Status
+
+        app = QApplication.instance() or QApplication([])
+        window = Preview(SpriteBank.load())
+        self.addCleanup(window.close)
+        window.show()
+        app.processEvents()
+        stage = window.stage
+        ticks = [20]
+        stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        pid = stage.game.toy(stage.pose.motion.ground_x, ticks[0])
+        stage.fresh()
+        toy = next(item for item in stage.pose.items if item.kind is Kind.TOY)
+        self.assertIs(toy.status, Status.CARRIED)
+        anchor = stage._anchor()
+        QTest.mouseClick(stage, Qt.MouseButton.LeftButton, pos=stage._item_box(toy).center())
+        self.assertEqual(stage.toy_cue, (pid, stage.game.desk, 20))
+        self.assertEqual(stage._anchor(), anchor)
+        ticks[0] = 135
+        stage.fresh()
+        self.assertEqual(stage._toy_visual(135), 115)
+        self.assertEqual(stage._placed_frame()[0].image, stage.art.bank.clips["toy_offer"][1])
+        toy = stage.game.props.current(pid, stage.game.desk)
+        QTest.mouseClick(stage, Qt.MouseButton.LeftButton, pos=stage._item_box(toy).center())
+        self.assertEqual(stage.toy_cue, (pid, stage.game.desk, 20))
+        ticks[0] = 240
+        stage.fresh()
+        self.assertEqual(stage._placed_frame()[0].image, stage.art.bank.clips["toy_offer"][2])
+        self.assertIs(stage.game.props.current(pid, stage.game.desk).status, Status.ON_GROUND)
+        ticks[0] = 460
+        stage.fresh()
+        self.assertIsNone(stage.toy_cue)
+        self.assertEqual(stage.status, "Игрушка у лапок.")
+        self.assertEqual(stage._anchor(), anchor)
+        self.assertFalse(window.grab().isNull())
+
     def test_drag_release_then_deactivate_only_places_once(self):
         from PySide6.QtCore import QEvent
 

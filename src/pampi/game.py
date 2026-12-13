@@ -288,7 +288,7 @@ class Game:
         return pid
 
     def click_item(self, pid: int, now: int) -> bool:
-        self.advance(now)
+        pose = self.advance(now)
         if not self.visible:
             return False
         item = self.props.current(pid, self.desk)
@@ -300,6 +300,9 @@ class Game:
             return False
         if item.kind is Kind.FOOTPRINT:
             return self.props.mark_footprint(pid, self.desk)
+        if (pose.motion.phase is not Phase.SITTING or pose.jump.phase is not JumpPhase.SITTING
+                or self.waiting_for_lift):
+            return False
         x = self.motion.x + 45
         if x > self.motion.hi:
             x = max(self.motion.lo, self.motion.x - 45)

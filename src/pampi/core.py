@@ -49,6 +49,7 @@ CLIPS: Final = {
     "blink": Clip((70,) * 3),
     "celebrate": Clip((90,) * 8),
     "trail_click": Clip((110,) * 4),
+    "toy_offer": Clip((110,) * 4),
     "delivery_dismiss": Clip((130,) * 4),
     "tail_flick": Clip((150,) * 6),
     "doze_sitting": Clip((150,) * 5, next_clip="fall_asleep"),

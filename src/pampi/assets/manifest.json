@@ -116,6 +116,12 @@
       "sleep_tucked.png",
       "sleep_tucked.png"
     ],
+    "toy_offer": [
+      "idle.png",
+      "blink_half.png",
+      "pet_happy.png",
+      "idle.png"
+    ],
     "pet_hold": [
       "pet_happy.png",
       "pet_happy.png"
