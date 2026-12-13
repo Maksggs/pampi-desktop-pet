@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 
 from PySide6.QtCore import QStandardPaths, QTimer
+from PySide6.QtGui import QRegion
 from PySide6.QtWidgets import QApplication
 
 from .animation import SpriteBank
@@ -23,7 +24,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--editor-events", action="store_true", help="Enable Linux editor IPC in work preview")
     parser.add_argument("--browser-events", action="store_true", help="Enable Linux Chromium IPC in work preview")
     parser.add_argument("--gnome-workspace-preview", action="store_true", help="Read optional GNOME workspace source")
-    parser.add_argument("--probe-overlay", action="store_true", help="Opt in to a local window experiment")
+    window_probes = parser.add_mutually_exclusive_group()
+    window_probes.add_argument("--probe-overlay", action="store_true", help="Opt in to a local window experiment")
+    window_probes.add_argument("--probe-wayland-silhouette", action="store_true",
+                               help="Try a transparent compact window on native Wayland")
     parser.add_argument("--draft-art", action="store_true", help="Opt in to provisional sprite studies")
     parser.add_argument("--smoke", action="store_true", help="Render one frame and exit")
     parser.add_argument("--smoke-controls", action="store_true", help="Check menu controls with temporary preferences")
@@ -47,7 +51,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.expect_qpa and qpa != args.expect_qpa:
         print(f"Expected Qt backend {args.expect_qpa}; loaded {qpa}", file=sys.stderr)
         return 2
-    mode = window_mode(qpa, probe=args.probe_overlay)
+    mode = window_mode(qpa, probe=args.probe_overlay, silhouette=args.probe_wayland_silhouette)
+    if args.probe_wayland_silhouette and not mode.silhouette:
+        print("The silhouette probe requires the native Wayland Qt backend.", file=sys.stderr)
+        return 2
 
     def verify_render(widget, image):
         if image.isNull():
@@ -136,7 +143,16 @@ def main(argv: list[str] | None = None) -> int:
                               "mode": mode.label, "sprite": [bank.reference.width(), bank.reference.height()],
                               "rendered": [img.width(), img.height()],
                               "enabled_clips": sorted(bank.clips), "draft_art": args.draft_art}))
-            app.exit(verify_render(window, img))
+            result = verify_render(window, img)
+            if result == 0 and mode.silhouette:
+                # The canonical sprite has a transparent corner and painted
+                # interior. Verify the surface buffer, not a desktop screenshot.
+                has_cutout = img.hasAlphaChannel() and img.pixelColor(0, 0).alpha() == 0
+                has_shape = not window.mask().isEmpty() and window.mask() != QRegion(window.rect())
+                if not (has_cutout and has_shape):
+                    print("Wayland silhouette is missing alpha or its input mask.", file=sys.stderr)
+                    result = 1
+            app.exit(result)
         QTimer.singleShot(100, finish)
         return app.exec()
 

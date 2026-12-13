@@ -53,6 +53,11 @@ class PetWindow(QWidget):
                 | Qt.WindowType.WindowDoesNotAcceptFocus
                 | Qt.WindowType.Tool
             )
+        elif mode.silhouette:
+            # Stay a normal compositor-managed top-level. No fake global
+            # coordinates or always-on-top promise on Wayland.
+            self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
+        if mode.transparent:
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setMouseTracking(True)
         self.setFixedSize(size, size)
@@ -70,7 +75,7 @@ class PetWindow(QWidget):
             with QPainter(canvas) as painter:
                 painter.drawImage(0, inset, self.sprite)
             self.sprite = canvas
-        if self.mode.overlay:
+        if self.mode.transparent:
             key = sprite.cacheKey(), self.width(), inset
             if key != self._mask_key:
                 self.setMask(input_region(self.sprite))
@@ -91,7 +96,7 @@ class PetWindow(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        if not self.mode.overlay:
+        if not self.mode.transparent:
             painter.fillRect(self.rect(), self.palette().window())
         painter.drawImage(0, 0, self.sprite)
 

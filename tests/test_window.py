@@ -30,6 +30,30 @@ class WindowTests(unittest.TestCase):
         self.assertFalse(window_mode("wayland", probe=True).overlay)
         self.assertTrue(window_mode("xcb", probe=True).overlay)
 
+    def test_opt_in_wayland_silhouette_is_not_a_global_overlay(self):
+        for qpa in ("wayland", "wayland-egl"):
+            mode = window_mode(qpa, silhouette=True)
+            self.assertTrue(mode.silhouette)
+            self.assertTrue(mode.transparent)
+            self.assertFalse(mode.overlay)
+            self.assertFalse(window_mode(qpa).transparent)
+        self.assertFalse(window_mode("xcb", silhouette=True).transparent)
+
+    def test_silhouette_mask_tracks_visible_pixels_and_size(self):
+        image = QImage(64, 64, QImage.Format.Format_ARGB32)
+        image.fill(Qt.GlobalColor.transparent)
+        image.setPixelColor(20, 20, QColor("pink"))
+        window = PetWindow(image, window_mode("wayland", silhouette=True), 64)
+        self.addCleanup(window.close)
+        self.assertTrue(window.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground))
+        self.assertFalse(window.windowFlags() & Qt.WindowType.WindowStaysOnTopHint)
+        self.assertTrue(window.mask().contains(QPoint(20, 20)))
+        self.assertFalse(window.mask().contains(QPoint(0, 0)))
+        window.setFixedSize(128, 128)
+        window.set_sprite(image)
+        self.assertTrue(window.mask().contains(QPoint(40, 40)))
+        self.assertFalse(window.mask().contains(QPoint(20, 20)))
+
     def test_click_a_visible_part_of_sprite_only(self):
         image = QImage(64, 64, QImage.Format.Format_ARGB32)
         image.fill(Qt.GlobalColor.transparent)
