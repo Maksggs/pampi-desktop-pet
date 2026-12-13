@@ -80,6 +80,21 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(stage._anchor(), anchor)
         self.assertFalse(window.grab().isNull())
 
+    def test_missing_bundled_art_leaves_preview_controls_usable(self):
+        from unittest.mock import patch
+
+        app = QApplication.instance() or QApplication([])
+        with patch("pampi.game_preview.load_draft_atlas", side_effect=ValueError("test damaged sheet")):
+            window = Preview(SpriteBank.load(), bundled_art=True)
+        self.addCleanup(window.close)
+        window.show()
+        app.processEvents()
+        self.assertTrue(window.bundled_art_unavailable)
+        self.assertIsNone(window.stage.art.atlas)
+        QTest.mouseClick(window.stage, Qt.MouseButton.LeftButton, pos=QPoint(370, 130))
+        self.assertIs(window.stage.pose.motion.phase, Phase.RISING)
+        self.assertFalse(window.grab().isNull())
+
     def test_drag_release_then_deactivate_only_places_once(self):
         from PySide6.QtCore import QEvent
 

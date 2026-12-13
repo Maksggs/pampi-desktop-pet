@@ -115,11 +115,7 @@ def main(argv: list[str] | None = None) -> int:
                     png, manifest = args.preview_atlas
                     atlas = validate_atlas(QImage(str(png), "PNG"), json.loads(manifest.read_text(encoding="utf-8")),
                                            bank.reference)
-                elif args.draft_art:
-                    from .atlas import load_draft_atlas
-
-                    atlas = load_draft_atlas(bank.reference)
-                preview = Preview(bank, atlas=atlas,
+                preview = Preview(bank, atlas=atlas, bundled_art=args.game_preview or args.draft_art,
                                   simulate_workspaces=args.workspace_preview and not args.gnome_workspace_preview,
                                   gnome_workspaces=args.gnome_workspace_preview)
             except (OSError, ValueError) as exc:
@@ -134,7 +130,9 @@ def main(argv: list[str] | None = None) -> int:
                 image = preview.grab().toImage()
                 print(json.dumps({"qpa": qpa, "preview": True,
                                   "sprite": [bank.reference.width(), bank.reference.height()],
-                                  "rendered": [image.width(), image.height()]}))
+                                  "rendered": [image.width(), image.height()],
+                                  "directional_art": (preview.stage.art.atlas is not None
+                                                      if hasattr(preview, "stage") else None)}))
                 app.exit(verify_render(preview, image))
             QTimer.singleShot(100, finish_preview)
         return app.exec()

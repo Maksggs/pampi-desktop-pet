@@ -4,7 +4,7 @@ from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from .animation import FRAME_SIDE, SpriteBank
-from .atlas import Atlas
+from .atlas import Atlas, load_draft_atlas
 from .core import CLIPS
 from .game import Game, PICKUP_CONTACT, PICKUP_LENGTH
 from .hunt import Hunt
@@ -616,14 +616,22 @@ class Preview(QWidget):
 
     def __init__(self, bank: SpriteBank, *, atlas: Atlas | None = None,
                  simulate_workspaces: bool = False, gnome_workspaces: bool = False,
-                 return_to_pet: bool = False):
+                 return_to_pet: bool = False, bundled_art: bool = False):
         super().__init__()
         self.setWindowTitle("Пампи · пробная сцена")
+        self.bundled_art_unavailable = False
+        if bundled_art and atlas is None:
+            try:
+                atlas = load_draft_atlas(bank.reference)
+            except (OSError, ValueError):
+                self.bundled_art_unavailable = True
         self.stage = Stage(bank, atlas=atlas, simulate_workspaces=simulate_workspaces,
                            native_workspaces=gnome_workspaces)
         self.workspace_source = None
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("ЛКМ: идти или выбрать предмет. ПКМ по записке: убрать."))
+        if self.bundled_art_unavailable:
+            layout.addWidget(QLabel("Кадры движения недоступны. Пробная сцена работает с базовой позой."))
         layout.addWidget(self.stage)
         buttons = QHBoxLayout()
         layout.addLayout(buttons)

@@ -149,7 +149,7 @@ class Controller(QObject):
 
     def _game_actions(self, menu: QMenu):
         menu.addAction("Пробная игровая сцена", self.open_game)
-        menu.addAction("Пробная сцена с черновыми анимациями", lambda: self.open_game(drafts=True))
+        menu.addAction("Пробная сцена с дополнительными черновиками", lambda: self.open_game(drafts=True))
 
     def _desk_actions(self, menu: QMenu):
         menu.addAction("Симулятор A / B / C", lambda: self.open_game(workspaces="simulated"))
@@ -242,13 +242,8 @@ class Controller(QObject):
         from .game_preview import Preview
 
         try:
-            bank, atlas = self.bank, None
-            if drafts:
-                from .atlas import load_draft_atlas
-
-                bank = SpriteBank.load(drafts=True)
-                atlas = load_draft_atlas(bank.reference)
-            preview = Preview(bank, atlas=atlas, return_to_pet=True,
+            bank = SpriteBank.load(drafts=True) if drafts else self.bank
+            preview = Preview(bank, return_to_pet=True, bundled_art=workspaces is None or drafts,
                               simulate_workspaces=workspaces == "simulated",
                               gnome_workspaces=workspaces == "gnome")
         except (OSError, ValueError):

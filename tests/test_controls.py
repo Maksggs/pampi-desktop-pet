@@ -66,6 +66,10 @@ class ControlTests(unittest.TestCase):
                 simple.trigger()
                 preview = ctrl.preview
                 self.assertIsNotNone(preview)
+                atlas = preview.stage.art.atlas
+                for direction in ("left", "right"):
+                    for tag in ("walk", "stand_up", "stop_and_sit", "pounce"):
+                        self.assertIsNotNone(atlas.animation(tag, direction))
                 self.assertTrue(preview.isVisible())
                 self.assertFalse(ctrl.window.isVisible())
                 self.assertFalse(ctrl.control.isVisible())
