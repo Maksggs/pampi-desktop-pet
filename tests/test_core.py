@@ -75,6 +75,26 @@ class PetTests(unittest.TestCase):
         self.assertEqual(pet.handle(Event.PET_HEAD, 500).clip, "fall_asleep")
         self.assertEqual(pet.pose(900).clip, "wake_short")
 
+    def test_touch_during_stretch_preserves_exact_frame_and_resumes_once(self):
+        for tucked in (False, True):
+            with self.subTest(tucked=tucked):
+                pet = self.sleep()
+                if tucked:
+                    pet.handle(Event.PET_HEAD, 950)
+                name = "stretch_tucked" if tucked else "stretch"
+                self.assertEqual(pet.handle(Event.WAKE, 30900).clip, name)
+                before = pet.pose(31250)
+                self.assertEqual((before.clip, before.frame), (name, 2))
+                self.assertEqual(pet.handle(Event.PET_HEAD, 31250), before)
+                self.assertEqual(pet.handle(Event.PET_HOLD_START, 31300), before)
+                self.assertEqual(pet.handle(Event.PET_HOLD_END, 31400), before)
+                self.assertEqual(pet.handle(Event.TYPING_START, 31579), before)
+                self.assertEqual(pet.pose(31580), before)
+                self.assertEqual(pet.pose(31590).frame, 3)
+                pet.handle(Event.PET_HEAD, 31600)
+                self.assertEqual(pet.pose(31710).frame, 4)
+                self.assertEqual(pet.pose(32220).clip, "idle")
+
     def test_wake_waits_for_ground_pose(self):
         pet = Pet()
         pet.handle(Event.SLEEP, 0)

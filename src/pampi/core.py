@@ -93,6 +93,7 @@ class Pose:
 
 class Pet:
     TAIL_INTERVAL_MS = 7_200
+    STRETCH_TOUCH_PAUSE_MS = 330
 
     def __init__(self, now: int = 0, *, auto_sleep_ms: int = 60_000):
         self.now = now
@@ -109,10 +110,14 @@ class Pet:
         self.pending_wake = False
         self.hover_started: int | None = None
         self.ask_again_at = now
+        self.stretch_pause_at: int | None = None
+        self.stretch_touch_used = False
 
     def _play(self, clip: str, now: int) -> None:
         self.clip, self.started = clip, now
         self.hover_started = None
+        self.stretch_pause_at = None
+        self.stretch_touch_used = False
         if clip in ("sleep", "sleep_tucked"):
             if self.sleep_started is None:
                 self.sleep_started = now
@@ -151,6 +156,11 @@ class Pet:
         if now < self.now:
             raise ValueError("monotonic clock moved backwards")
         self.now = now
+        if self.stretch_pause_at is not None:
+            if now - self.stretch_pause_at < self.STRETCH_TOUCH_PAUSE_MS:
+                return
+            self.started += self.STRETCH_TOUCH_PAUSE_MS
+            self.stretch_pause_at = None
         while not CLIPS[self.clip].loop:
             stop = self.started + CLIPS[self.clip].length
             if stop > now:
@@ -181,7 +191,8 @@ class Pet:
             hover = self._beg_hover_frame(now)
             if hover is not None:
                 return Pose("beg_hover", hover, self.visible)
-        return Pose(self.clip, CLIPS[self.clip].frame(now - self.started), self.visible)
+        pose_time = self.stretch_pause_at if self.stretch_pause_at is not None else now
+        return Pose(self.clip, CLIPS[self.clip].frame(pose_time - self.started), self.visible)
 
     def handle(self, event: Event, now: int) -> Pose:
         self._advance(now)
@@ -248,7 +259,13 @@ class Pet:
             self.last_contact = now
             head = event is not Event.PET_TAIL
             hold = event is Event.PET_HOLD_START
-            if head and self.clip == "pet_me":
+            if head and self.clip in ("stretch", "stretch_tucked"):
+                # When the paws are planted in the stretch, hold the exact
+                # current pose once. Never jump to a seated petting frame.
+                if not self.stretch_touch_used and 2 <= CLIPS[self.clip].frame(now - self.started) <= 5:
+                    self.stretch_pause_at = now
+                    self.stretch_touch_used = True
+            elif head and self.clip == "pet_me":
                 if hold:
                     self._play("pet_hold", now)
                 else:
