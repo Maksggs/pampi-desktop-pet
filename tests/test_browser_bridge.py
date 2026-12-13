@@ -86,3 +86,65 @@ class NativeStdioToQtTests(unittest.TestCase):
         self.assertEqual(result.stdout.count(b'{"ok":false}'), 1)
         self.assertEqual(observed, [(b'{"event":"activity"}', Source.BROWSER, "browser_input"),
                                     (b'{"event":"blur"}', None, "browser_blur")])
+
+    def test_native_host_drives_ear_in_normal_window_after_opt_in(self):
+        import os
+        import subprocess
+        import sys
+        from unittest.mock import patch
+
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QApplication
+
+        from pampi.animation import SpriteBank
+        from pampi.controller import Controller
+        from pampi.platforms import window_mode
+        from pampi.work_signals import Source
+
+        app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as runtime, patch.dict(os.environ, {"XDG_RUNTIME_DIR": runtime}):
+            root = Path(runtime)
+            bank = SpriteBank.load()
+            ctrl = Controller(app, bank, window_mode(app.platformName()), root / "settings.json")
+            ticks = [20]
+            ctrl.clock = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+
+            def native_signal(body):
+                data = host.HEADER.pack(len(body)) + body
+                return subprocess.run([sys.executable, host.__file__], input=data, capture_output=True,
+                                      timeout=3, check=True).stdout
+
+            def key(clip, frame):
+                return bank.clips[clip][frame].cacheKey()
+
+            try:
+                self.assertFalse(ctrl.work_ports)
+                self.assertTrue(ctrl.set_work_source(Source.BROWSER, True))
+                ctrl.set_work_quiet(False)
+                self.assertIn(b'{"ok":true}', native_signal(b'{"event":"activity"}'))
+                for _ in range(50):
+                    if ctrl.work.router.current is Source.BROWSER:
+                        break
+                    QTest.qWait(8)
+                self.assertIs(ctrl.work.router.current, Source.BROWSER)
+                ticks[0] = 220
+                ctrl.render()
+                self.assertEqual(ctrl.frame_key[0], key("browser_input", 2))
+                self.assertIn(b'{"ok":false}', native_signal(b'{"event":"blur","query":"fake fixture"}'))
+                ticks[0] = 420
+                ctrl.render()
+                self.assertEqual(ctrl.frame_key[0], key("browser_input", 3))
+                self.assertIn(b'{"ok":true}', native_signal(b'{"event":"blur"}'))
+                for _ in range(50):
+                    if ctrl.work.router.current is None:
+                        break
+                    QTest.qWait(8)
+                self.assertIsNone(ctrl.work.router.current)
+                self.assertEqual(ctrl.frame_key[0], key("browser_blur", 0))
+                ticks[0] = 750
+                ctrl.render()
+                self.assertEqual(ctrl.frame_key[0], key("idle", 3))
+            finally:
+                ctrl._shutdown()
+                ctrl.window.close()
+                ctrl.control.close()

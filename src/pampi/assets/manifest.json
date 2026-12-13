@@ -173,6 +173,17 @@
       "coding_pose_6.png",
       "idle.png"
     ],
+    "browser_input": [
+      "idle.png",
+      "coding_pose_6.png",
+      "browser_perk.png",
+      "browser_perk.png"
+    ],
+    "browser_blur": [
+      "browser_perk.png",
+      "coding_pose_6.png",
+      "idle.png"
+    ],
     "beg_hover": [
       "beg_eyes.png",
       "blink_half.png",
@@ -190,17 +201,6 @@
     "wake_early": [
       "draft_blink_closed.png",
       "wake_one_eye.png",
-      "idle.png"
-    ],
-    "browser_input": [
-      "idle.png",
-      "coding_pose_6.png",
-      "browser_perk.png",
-      "browser_perk.png"
-    ],
-    "browser_blur": [
-      "browser_perk.png",
-      "coding_pose_6.png",
       "idle.png"
     ]
   }

@@ -36,7 +36,8 @@ class SourceSpriteTests(unittest.TestCase):
     def test_draft_clips_are_opt_in_and_share_approved_palette(self):
         default = SpriteBank.load()
         drafts = SpriteBank.load(drafts=True)
-        self.assertNotIn("browser_input", default.clips)
+        self.assertNotEqual(drafts.clips["doze_sitting"], default.clips["doze_sitting"])
+        self.assertEqual(drafts.clips["browser_input"], default.clips["browser_input"])
         self.assertIn("blink", drafts.clips)
         self.assertIn("browser_input", drafts.clips)
         self.assertEqual(drafts.clips["pet_me"], default.clips["pet_me"])

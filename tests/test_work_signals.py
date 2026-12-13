@@ -164,8 +164,7 @@ class WorkDraftArtTests(unittest.TestCase):
         from pampi.animation import SpriteBank, palette
         from pampi.work_signals import WorkScene
 
-        bank = SpriteBank.load(drafts=True)
-        self.assertNotIn("browser_input", SpriteBank.load().clips)
+        bank = SpriteBank.load()
         enter, leave = bank.clips["browser_input"], bank.clips["browser_blur"]
         self.assertIs(enter[0], bank.reference)
         self.assertNotEqual(enter[2], enter[0])
