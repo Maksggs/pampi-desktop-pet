@@ -160,6 +160,41 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(stage.game.desk, "A")
         self.assertEqual([item.id for item in stage.pose.items], [note])
 
+    def test_cancelled_workspace_switch_keeps_the_same_travelling_note(self):
+        from pampi.props import Kind, Status
+
+        app = QApplication.instance() or QApplication([])
+        window = Preview(SpriteBank.load(), simulate_workspaces=True)
+        self.addCleanup(window.close)
+        window.show()
+        app.processEvents()
+        stage = window.stage
+        ticks = [20]
+        stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        pid = stage.game.deliver_note(20)
+        ticks[0] = 60
+        stage.simulate_overview(True)
+        self.assertFalse(stage.workspace_view.interactive)
+        self.assertIs(stage.game.props.current(pid, "A").status, Status.CARRIED)
+        ticks[0] = 90
+        stage.simulate_desk("B")
+        ticks[0] = 140
+        stage.simulate_desk("A")
+        ticks[0] = 150
+        stage.simulate_overview(False)
+        self.assertIs(stage.game.props.current(pid, "A").status, Status.CARRIED)
+        self.assertFalse(stage.workspace_view.interactive)
+        ticks[0] = 1000
+        stage.fresh()
+        self.assertEqual(stage.game.desk, "A")
+        self.assertTrue(stage.workspace_view.interactive)
+        self.assertIsNone(stage.workspace_reaction)
+        ticks[0] = 1300
+        stage.fresh()
+        self.assertEqual([(i.id, i.status) for i in stage.pose.items if i.kind is Kind.NOTE],
+                         [(pid, Status.ON_GROUND)])
+        self.assertEqual(stage.game.props.visible_on("B"), ())
+
     def test_workspace_switch_cancels_drag_without_a_second_drop(self):
         app = QApplication.instance() or QApplication([])
         window = Preview(SpriteBank.load(), simulate_workspaces=True)

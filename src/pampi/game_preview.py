@@ -164,7 +164,7 @@ class Stage(QWidget):
             return
         now = self.now.elapsed()
         decision = self.workspaces.confirmed(desk, now, sleeping=self.workspace_sleeping)
-        self._apply_workspace_signal(decision, now)
+        self._apply_workspace_signal(decision, now, candidate=desk)
         self.fresh()
 
     def simulate_overview(self, active: bool):
@@ -174,8 +174,9 @@ class Stage(QWidget):
         self._apply_workspace_signal(self.workspaces.overview_changed(active, now), now)
         self.fresh()
 
-    def _apply_workspace_signal(self, decision: Decision, now: int):
+    def _apply_workspace_signal(self, decision: Decision, now: int, *, candidate=None):
         if decision.cancel_capture:
+            self.workspace_view = decision
             self._cancel_press()
             self.status = ""
             self.workspace_reaction = None
@@ -183,7 +184,10 @@ class Stage(QWidget):
             self.note_cue = self.toy_cue = self.trail_cue = self.closing_note = None
             self._pet_started = None
             self._miss_until = 0
-            self.game.workspace_departure(now)
+            if candidate is not None and candidate != self.game.desk:
+                self.game.workspace_candidate(now)
+            # Game.move_workspace applies departure only after the stable
+            # desk changes. Opening/cancelling overview isn't a departure.
 
     def receive_workspace(self, snapshot: Snapshot | None):
         if not self.workspaces:
@@ -205,7 +209,7 @@ class Stage(QWidget):
                     self.workspaces.remove(removed, now)
                 if snapshot.active != previous.active:
                     decision = self.workspaces.confirmed(snapshot.active, now, sleeping=self.workspace_sleeping)
-                    self._apply_workspace_signal(decision, now)
+                    self._apply_workspace_signal(decision, now, candidate=snapshot.active)
             if previous is None or previous.epoch != snapshot.epoch or previous.overview != snapshot.overview:
                 self._apply_workspace_signal(self.workspaces.overview_changed(snapshot.overview, now), now)
             self.native_workspace = snapshot

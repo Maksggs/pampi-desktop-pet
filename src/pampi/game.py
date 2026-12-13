@@ -188,6 +188,14 @@ class Game:
             self._stop_games(now)
         return self.advance(now)
 
+    def workspace_candidate(self, now: int) -> None:
+        # A reported candidate can still turn back into the current desk.
+        # Let the body settle but don't remove or drop the current desk's props.
+        self.queued = None
+        self._toy_target = None
+        self.motion.stop(now)
+        self.jump.cancel(now)
+
     def workspace_departure(self, now: int) -> None:
         self._stop_games(now, keep_carried=True)
 
