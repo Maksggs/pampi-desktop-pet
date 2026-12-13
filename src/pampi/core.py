@@ -57,6 +57,8 @@ CLIPS: Final = {
     "sleep_tucked": Clip((350,) * 4, True, None),
     "stretch": Clip((120, 120, 120, 120, 150, 120, 120, 120)),
     "wake_short": Clip((110,) * 4),
+    "wake_short_tucked": Clip((110,) * 4),
+    "stretch_tucked": Clip((120, 120, 120, 120, 150, 120, 120, 120)),
     "wake_early": Clip((100,) * 3),
     "wake_before_lie": Clip((100,) * 3),
     "pet_me": Clip((100,) * 7 + (4000,), next_clip="beg_yields_to_typing"),
@@ -111,7 +113,8 @@ class Pet:
         if clip in ("sleep", "sleep_tucked"):
             if self.sleep_started is None:
                 self.sleep_started = now
-        elif clip in ("idle", "stretch", "wake_short", "wake_early", "wake_before_lie"):
+        elif clip in ("idle", "stretch", "stretch_tucked", "wake_short", "wake_short_tucked",
+                      "wake_early", "wake_before_lie"):
             self.sleep_started = None
         if clip == "idle":
             self.next_blink = max(self.next_blink, now + 1_000)
@@ -135,7 +138,7 @@ class Pet:
                 break
             if nxt in ("sleep", "sleep_tucked") and self.pending_wake:
                 self.pending_wake = False
-                nxt = "wake_short"
+                nxt = "wake_short_tucked" if nxt == "sleep_tucked" else "wake_short"
             self._play(nxt, stop)
         if self.clip == "idle" and self.visible and not self.typing:
             if now - self.last_contact >= self.auto_sleep_ms:
@@ -200,7 +203,8 @@ class Pet:
                 self.pending_wake = True
             elif self.clip in ("sleep", "sleep_tucked"):
                 elapsed = now - self.sleep_started if self.sleep_started is not None else 0
-                self._play("wake_short" if elapsed < 30_000 else "stretch", now)
+                name = "wake_short" if elapsed < 30_000 else "stretch"
+                self._play(name + ("_tucked" if self.clip == "sleep_tucked" else ""), now)
         elif event is Event.ASK_FOR_PETS:
             self.last_contact = now
             if self.clip in ("idle", "blink", "tail_flick") and not self.typing and now >= self.ask_again_at:

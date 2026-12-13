@@ -105,6 +105,9 @@ class SourceSpriteTests(unittest.TestCase):
                 self.assertIs(clip[-1], current.clips[desired][0])
 
         short_wake = bank.clips["wake_short"]
+        for name in ("stretch_tucked", "wake_short_tucked"):
+            self.assertIs(bank.clips[name][0], bank.clips["sleep_tucked"][0])
+            self.assertIs(bank.clips[name][-1], bank.reference)
         for drafts in (False, True):
             current = SpriteBank.load(drafts=drafts)
             direct, settling = current.clips["wake_before_lie"], current.clips["fall_asleep"]

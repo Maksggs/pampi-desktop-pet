@@ -246,7 +246,7 @@ class ControlTests(unittest.TestCase):
                 self.assertEqual(ctrl.pet.rest_lock_until, original_lock)
                 self.assertEqual(ctrl.pet.clip, "sleep_tucked")
                 ctrl.dispatch(Event.WAKE)
-                self.assertEqual(ctrl.pet.clip, "wake_short")
+                self.assertEqual(ctrl.pet.clip, "wake_short_tucked")
             finally:
                 ctrl._shutdown()
                 ctrl.window.close()

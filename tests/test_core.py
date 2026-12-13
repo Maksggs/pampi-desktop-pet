@@ -56,6 +56,18 @@ class PetTests(unittest.TestCase):
                 self.assertEqual(pet.pose(at + 480).clip,
                                  "sleep_tucked" if expected.endswith("_curled") else "sleep")
 
+    def test_wake_from_tucked_tail_uses_tucked_entry_for_short_and_long_sleep(self):
+        for at, expected in ((30_899, "wake_short_tucked"), (30_900, "stretch_tucked")):
+            pet = self.sleep()
+            pet.handle(Event.PET_HEAD, 950)
+            self.assertEqual(pet.pose(at).clip, "sleep_tucked")
+            self.assertEqual(pet.handle(Event.WAKE, at).clip, expected)
+        pet = Pet()
+        pet.handle(Event.SLEEP, 0)
+        pet.handle(Event.PET_HEAD, 650)
+        self.assertEqual(pet.handle(Event.WAKE, 700).clip, "settling_pet_curled")
+        self.assertEqual(pet.pose(1130).clip, "wake_short_tucked")
+
     def test_pending_explicit_wake_takes_precedence_over_touch(self):
         pet = Pet()
         pet.handle(Event.SLEEP, 0)

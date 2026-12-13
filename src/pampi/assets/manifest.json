@@ -47,6 +47,22 @@
       "wake_one_eye.png",
       "idle.png"
     ],
+    "wake_short_tucked": [
+      "sleep_tucked.png",
+      "sleep_lower.png",
+      "wake_one_eye.png",
+      "idle.png"
+    ],
+    "stretch_tucked": [
+      "sleep_tucked.png",
+      "stretch_1.png",
+      "stretch_2.png",
+      "stretch_3.png",
+      "stretch_4.png",
+      "stretch_5.png",
+      "stretch_6.png",
+      "idle.png"
+    ],
     "wake_early": [
       "blink_half.png",
       "blink_half.png",

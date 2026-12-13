@@ -271,6 +271,7 @@ class Controller(QObject):
         asleep = pose.clip in ("sleep", "sleep_tucked")
         breath = (0, 1, 2, 1)[pose.frame] if asleep else 0
         low_head = (asleep or pose.clip in ("rest_no_petting", "settling_pet_curled")
+                    or (pose.clip in ("wake_short_tucked", "stretch_tucked") and pose.frame == 0)
                     or (pose.clip == "fall_asleep" and pose.frame >= 2)
                     or (pose.clip == "settling_pet" and pose.frame != 1)
                     or (pose.clip in ("settling_pet_half", "settling_pet_closed") and pose.frame >= 2))
