@@ -13,6 +13,9 @@ fi
 QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$root/src" \
     .venv/bin/python -m unittest discover -s tests
 PYTHONPATH="$root/src" .venv/bin/python packaging/build_candidate.py --out "$out"
+if command -v gnome-extensions >/dev/null 2>&1; then
+    bash packaging/pack_gnome_workspace.sh "$out/gnome-addon"
+fi
 archive="Pampi-ubuntu-x86_64-preview-$tag.tar.gz"
 tar -czf "$out/$archive" -C "$out/bundle" Pampi -C "$root/packaging" install_ubuntu.sh
 (cd "$out"; sha256sum "$archive" >"$archive.sha256")
