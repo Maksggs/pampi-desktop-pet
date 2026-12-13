@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QVBox
 from .animation import FRAME_SIDE, SpriteBank
 from .atlas import Atlas
 from .core import CLIPS
-from .game import Game
+from .game import Game, PICKUP_CONTACT, PICKUP_LENGTH
 from .hunt import Hunt
 from .motion import Phase
 from .preview_art import PreviewArt, WORKSPACE_MS
@@ -234,7 +234,14 @@ class Stage(QWidget):
         if item.kind is Kind.NOTE and item.status is Status.CARRIED and pet_frame is not None:
             if pet_frame.support in ("left_paw", "right_paw"):
                 mouth = (198, 143) if self.pose.motion.facing == 1 else (61, 150)
-        return prop_box(item, pet_box, self.FLOOR, now, mouth=mouth)
+        box = prop_box(item, pet_box, self.FLOOR, now, mouth=mouth)
+        pickup = self.pose.toy_pickup
+        if pickup is not None and pickup[0] == item.id and item.status is Status.CARRIED:
+            ground = self.hit_box(item.x, item.kind)
+            p = min(1.0, max(0.0, (pickup[1] - PICKUP_CONTACT) / (PICKUP_LENGTH - PICKUP_CONTACT)))
+            box.moveTo(round(ground.x() + (box.x() - ground.x()) * p),
+                       round(ground.y() + (box.y() - ground.y()) * p))
+        return box
 
     def _item_at(self, pos):
         now = self.now.elapsed()
@@ -305,6 +312,8 @@ class Stage(QWidget):
             tag, started, duration = self.note_cue
             if now - started < duration:
                 reaction = (tag, now - started)
+        if reaction is None and self.pose.toy_pickup is not None:
+            reaction = ("toy_pickup", self.pose.toy_pickup[1])
         if reaction is None and (offer := self._toy_visual(now)) is not None:
             reaction = ("toy_offer", offer)
         if reaction is None and (trail := self._trail_visual(now)) is not None:

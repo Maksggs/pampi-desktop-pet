@@ -90,6 +90,23 @@ class GameTests(unittest.TestCase):
         self.assertIsNone(g.props.current(first, "A"))
         self.assertEqual(g.advance(4001).items, ())
 
+    def test_toy_pickup_has_one_contact_and_can_be_replaced_before_it(self):
+        g = self.game
+        g.set_enabled(True, 0)
+        first = g.toy(25, 30)
+        initial = g.advance(30)
+        self.assertEqual(initial.toy_pickup, (first, 0))
+        self.assertIs(g.props.current(first, "A").status, Status.ON_GROUND)
+        second = g.toy(25, 130)
+        self.assertIsNone(g.props.current(first, "A"))
+        self.assertEqual(g.advance(349).toy_pickup, (second, 219))
+        self.assertIs(g.props.current(second, "A").status, Status.ON_GROUND)
+        self.assertEqual(g.advance(350).toy_pickup, (second, 220))
+        self.assertIs(g.props.current(second, "A").status, Status.CARRIED)
+        self.assertFalse(g.click_item(second, 400))
+        self.assertIsNone(g.advance(460).toy_pickup)
+        self.assertTrue(g.click_item(second, 460))
+
     def test_second_throw_replaces_first_pickup_and_offer_use_same_id(self):
         from pampi.props import Kind
 
@@ -98,15 +115,15 @@ class GameTests(unittest.TestCase):
         first = g.toy(80, 0)
         second = g.toy(40, 100)
         self.assertFalse(g.click_item(first, 100))
-        toys = [i for i in g.advance(1400).items if i.kind is Kind.TOY]
+        toys = [i for i in g.advance(1570).items if i.kind is Kind.TOY]
         self.assertEqual([(i.id, i.status) for i in toys], [(second, Status.CARRIED)])
-        self.assertTrue(g.click_item(second, 1400))
-        self.assertFalse(g.click_item(second, 1500))
+        self.assertTrue(g.click_item(second, 1570))
+        self.assertFalse(g.click_item(second, 1670))
         self.assertIs(g.props.current(second, "A").status, Status.CARRIED)
-        g.advance(1620)
+        g.advance(1790)
         placed = g.props.current(second, "A")
         self.assertEqual((placed.x, placed.status), (85, Status.ON_GROUND))
-        self.assertFalse(g.click_item(second, 1621))
+        self.assertFalse(g.click_item(second, 1791))
 
     def test_item_actions_only_affect_their_desk(self):
         g = self.game
@@ -114,16 +131,16 @@ class GameTests(unittest.TestCase):
         note = g.note(0)
         g.advance(440)
         toy = g.toy(25, 450)
-        self.assertTrue(g.click_item(toy, 450))
-        self.assertEqual(g.move_workspace("B", 550).items, ())
-        self.assertFalse(g.dismiss_note(note, 550))
-        self.assertFalse(g.click_item(toy, 550))
-        g.move_workspace("A", 600)
+        self.assertTrue(g.click_item(toy, 780))
+        self.assertEqual(g.move_workspace("B", 880).items, ())
+        self.assertFalse(g.dismiss_note(note, 880))
+        self.assertFalse(g.click_item(toy, 880))
+        g.move_workspace("A", 930)
         dropped = g.props.current(toy, "A")
         self.assertEqual((dropped.status, dropped.x), (Status.ON_GROUND, 25))
-        self.assertTrue(g.dismiss_note(note, 600))
-        self.assertFalse(g.dismiss_note(note, 601))
-        self.assertFalse(g.click_item(note, 601))
+        self.assertTrue(g.dismiss_note(note, 930))
+        self.assertFalse(g.dismiss_note(note, 931))
+        self.assertFalse(g.click_item(note, 931))
 
     def test_head_touch_waits_for_support_and_resumes_without_rising_or_duplicate_print(self):
         from pampi.props import Kind

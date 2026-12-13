@@ -116,6 +116,11 @@
       "sleep_tucked.png",
       "sleep_tucked.png"
     ],
+    "toy_pickup": [
+      "idle.png",
+      "sleep_lower.png",
+      "wake_one_eye.png"
+    ],
     "toy_offer": [
       "idle.png",
       "blink_half.png",

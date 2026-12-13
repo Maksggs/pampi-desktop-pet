@@ -46,24 +46,34 @@ class PreviewTests(unittest.TestCase):
         stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
         pid = stage.game.toy(stage.pose.motion.ground_x, ticks[0])
         stage.fresh()
-        toy = next(item for item in stage.pose.items if item.kind is Kind.TOY)
+        original = next(item for item in stage.pose.items if item.kind is Kind.TOY)
+        ground = stage._item_box(original)
+        self.assertIs(original.status, Status.ON_GROUND)
+        ticks[0] = 240
+        stage.fresh()
+        contact = stage.game.props.current(pid, stage.game.desk)
+        self.assertIs(contact.status, Status.CARRIED)
+        self.assertEqual(stage._item_box(contact), ground)
+        ticks[0] = 350
+        stage.fresh()
+        toy = stage.game.props.current(pid, stage.game.desk)
         self.assertIs(toy.status, Status.CARRIED)
         anchor = stage._anchor()
         QTest.mouseClick(stage, Qt.MouseButton.LeftButton, pos=stage._item_box(toy).center())
-        self.assertEqual(stage.toy_cue, (pid, stage.game.desk, 20))
+        self.assertEqual(stage.toy_cue, (pid, stage.game.desk, 350))
         self.assertEqual(stage._anchor(), anchor)
-        ticks[0] = 135
+        ticks[0] = 465
         stage.fresh()
-        self.assertEqual(stage._toy_visual(135), 115)
+        self.assertEqual(stage._toy_visual(465), 115)
         self.assertEqual(stage._placed_frame()[0].image, stage.art.bank.clips["toy_offer"][1])
         toy = stage.game.props.current(pid, stage.game.desk)
         QTest.mouseClick(stage, Qt.MouseButton.LeftButton, pos=stage._item_box(toy).center())
-        self.assertEqual(stage.toy_cue, (pid, stage.game.desk, 20))
-        ticks[0] = 240
+        self.assertEqual(stage.toy_cue, (pid, stage.game.desk, 350))
+        ticks[0] = 570
         stage.fresh()
         self.assertEqual(stage._placed_frame()[0].image, stage.art.bank.clips["toy_offer"][2])
         self.assertIs(stage.game.props.current(pid, stage.game.desk).status, Status.ON_GROUND)
-        ticks[0] = 460
+        ticks[0] = 790
         stage.fresh()
         self.assertIsNone(stage.toy_cue)
         self.assertEqual(stage.status, "Игрушка у лапок.")

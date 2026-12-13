@@ -1,9 +1,14 @@
 """Optional scene coordinator. All coordinates and desks are supplied by its host."""
 from dataclasses import dataclass
 
+from .core import CLIPS
 from .jump import Jump, JumpPhase, JumpPose
 from .motion import MotionPose, Phase, Walk
 from .props import Kind, Prop, Props, Status
+
+
+PICKUP_CONTACT = sum(CLIPS["toy_pickup"].frames[:2])
+PICKUP_LENGTH = CLIPS["toy_pickup"].length
 
 
 @dataclass(frozen=True)
@@ -12,6 +17,7 @@ class GamePose:
     jump: JumpPose
     items: tuple[Prop, ...]
     visible: bool
+    toy_pickup: tuple[int, int] | None = None
 
     @property
     def action(self) -> str:
@@ -19,6 +25,8 @@ class GamePose:
             return self.jump.phase.name.lower()
         if self.motion.phase is not Phase.SITTING:
             return self.motion.phase.name.lower()
+        if self.toy_pickup is not None:
+            return "picking_up"
         if any(item.status is Status.CARRIED for item in self.items):
             return "carrying"
         return "sitting"
@@ -52,6 +60,8 @@ class Game:
         self.typing = False
         self.queued: Intent | None = None
         self._toy_target: int | None = None
+        self._toy_throw_at = 0
+        self._toy_pickup: tuple[int, int] | None = None
         self._delivery: Delivery | None = None
         self.waiting_for_lift = False
         self._contacts: list[tuple[int, float]] = []
@@ -75,8 +85,16 @@ class Game:
                     self.motion.stop(now)
             elif (self.ready and self.motion.phase is Phase.SITTING
                     and self.jump.phase is JumpPhase.SITTING and self.motion.x == item.x):
-                self.props.pickup_toy(item.id, self.desk)
+                start = max(self._toy_throw_at, self.motion.changed, self.jump.started)
+                self._toy_pickup = (item.id, start)
                 self._toy_target = None
+        if self._toy_pickup is not None:
+            pid, start = self._toy_pickup
+            item = self.props.current(pid, self.desk)
+            if item is not None and now - start >= PICKUP_CONTACT and item.status is Status.ON_GROUND:
+                self.props.pickup_toy(pid, self.desk)
+            if item is None or now - start >= PICKUP_LENGTH:
+                self._toy_pickup = None
         if delivery := self._delivery:
             item = self.props.current(delivery.pid, delivery.desk)
             if item is None or item.status is not Status.CARRIED:
@@ -96,8 +114,11 @@ class Game:
         return self.enabled and self.visible and not self.jump.quiet and not self.typing
 
     def _render(self, now: int) -> GamePose:
-        return GamePose(self.motion.advance(now), self.jump.advance(now),
-                        self._items_at(now), self.visible)
+        motion, jump = self.motion.advance(now), self.jump.advance(now)
+        items = self._items_at(now)
+        pickup = ((self._toy_pickup[0], now - self._toy_pickup[1])
+                  if self._toy_pickup is not None else None)
+        return GamePose(motion, jump, items, self.visible, pickup)
 
     def advance(self, now: int) -> GamePose:
         self.props.advance(now)
@@ -134,6 +155,7 @@ class Game:
         self._cancel_delivery()
         self.queued = None
         self._toy_target = None
+        self._toy_pickup = None
         self.waiting_for_lift = False
         self.motion.stop(now)
         self._contacts.clear()
@@ -187,6 +209,7 @@ class Game:
 
     def _move_to(self, x: float, now: int, pose: GamePose) -> None:
         self._cancel_delivery()
+        self._toy_pickup = None
         if pose.jump.phase is not JumpPhase.SITTING:
             self.jump.cancel(now)
             self.queued = Intent(x, self.desk, now + 1500)
@@ -198,7 +221,7 @@ class Game:
     def prepare_lift(self, now: int) -> bool:
         pose = self.advance(now)
         if (not self.ready or pose.jump.phase is not JumpPhase.SITTING or self._delivery is not None or
-                pose.action == "carrying" or pose.motion.phase not in
+                pose.action in ("carrying", "picking_up") or pose.motion.phase not in
                 (Phase.WALKING, Phase.STANDING_PAUSE, Phase.SITTING)):
             return False
         self.waiting_for_lift = True
@@ -284,6 +307,7 @@ class Game:
         x = min(self.motion.hi, max(self.motion.lo, x))
         pid = self.props.add(Kind.TOY, self.desk, x, ttl=30_000)
         self._toy_target = pid
+        self._toy_throw_at = now
         self._move_to(x, now, pose)
         return pid
 
@@ -301,7 +325,7 @@ class Game:
         if item.kind is Kind.FOOTPRINT:
             return self.props.mark_footprint(pid, self.desk)
         if (pose.motion.phase is not Phase.SITTING or pose.jump.phase is not JumpPhase.SITTING
-                or self.waiting_for_lift):
+                or self.waiting_for_lift or pose.toy_pickup is not None):
             return False
         x = self.motion.x + 45
         if x > self.motion.hi:
