@@ -132,7 +132,7 @@ class PetWindow(QWidget):
         if event.button() == Qt.MouseButton.LeftButton:
             x, y = event.position().x(), event.position().y()
             area = self.area_at(int(x), int(y))
-            if area in ("head", "tail"):
+            if area in ("head", "tail") or (area == "body" and self.mode.silhouette):
                 self._cancel_press()
                 self._pressed = Press(x, y, self._mouse_clock.elapsed())
                 self._press_area = area
@@ -146,6 +146,10 @@ class PetWindow(QWidget):
         if event.button() == Qt.MouseButton.LeftButton and self._pressed is not None:
             x, y = event.position().x(), event.position().y()
             area = self._press_area
+            if area == "body":
+                self._cancel_press()
+                event.accept()
+                return
             press = self._pressed
             same_zone = self.area_at(int(x), int(y)) == area
             near_press = press.near(x, y)
@@ -160,9 +164,23 @@ class PetWindow(QWidget):
             return
         super().mouseReleaseEvent(event)
 
+    def _start_system_move(self) -> bool:
+        window = self.windowHandle()
+        return window is not None and window.startSystemMove()
+
     def mouseMoveEvent(self, event):
         x, y = event.position().x(), event.position().y()
         area = self.area_at(int(x), int(y))
+        if self._pressed is not None and self._press_area == "body":
+            if not (event.buttons() & Qt.MouseButton.LeftButton):
+                self._cancel_press()
+            elif not self._pressed.near(x, y):
+                # Wayland gets a genuine user gesture, not a cursor warp or a
+                # guessed global position. Don't retry a rejected request.
+                self._cancel_press()
+                self._start_system_move()
+            event.accept()
+            return
         if self._pressed is not None:
             if not self._pressed.near(x, y) or (not self._holding and area != self._press_area):
                 self._cancel_press()

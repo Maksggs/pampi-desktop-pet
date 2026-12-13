@@ -54,6 +54,51 @@ class WindowTests(unittest.TestCase):
         self.assertTrue(window.mask().contains(QPoint(40, 40)))
         self.assertFalse(window.mask().contains(QPoint(20, 20)))
 
+    def test_silhouette_drag_is_body_only_and_requests_one_system_move(self):
+        from PySide6.QtCore import QEvent, QPointF
+        from PySide6.QtGui import QMouseEvent
+
+        image = QImage(64, 64, QImage.Format.Format_ARGB32)
+        image.fill(QColor("pink"))
+        moves, clicks = [], []
+
+        class SpyWindow(PetWindow):
+            def _start_system_move(self):
+                moves.append(True)
+                return False  # A declined request must not be retried.
+
+        window = SpyWindow(image, window_mode("wayland", silhouette=True), 64)
+        self.addCleanup(window.close)
+        window.clicked.connect(clicks.append)
+        window.show()
+
+        def event(kind, x, y):
+            pos = QPoint(x, y)
+            button = Qt.MouseButton.NoButton if kind is QEvent.Type.MouseMove else Qt.MouseButton.LeftButton
+            buttons = Qt.MouseButton.NoButton if kind is QEvent.Type.MouseButtonRelease else Qt.MouseButton.LeftButton
+            self.app.sendEvent(window, QMouseEvent(kind, QPointF(pos), QPointF(window.mapToGlobal(pos)),
+                                                 button, buttons, Qt.KeyboardModifier.NoModifier))
+
+        press, move, release = QEvent.Type.MouseButtonPress, QEvent.Type.MouseMove, QEvent.Type.MouseButtonRelease
+        event(press, 20, 45)
+        event(move, 28, 45)
+        self.assertEqual(moves, [])
+        event(move, 29, 45)
+        event(move, 33, 45)
+        event(release, 33, 45)
+        self.assertEqual(moves, [True])
+        self.assertEqual(clicks, [])
+
+        event(press, 20, 20)
+        event(release, 20, 20)
+        event(press, 45, 50)
+        event(release, 45, 50)
+        self.assertEqual(clicks, ["head", "tail"])
+        event(press, 20, 45)
+        self.app.sendEvent(window, QEvent(QEvent.Type.WindowDeactivate))
+        event(move, 31, 45)
+        self.assertEqual(moves, [True])
+
     def test_click_a_visible_part_of_sprite_only(self):
         image = QImage(64, 64, QImage.Format.Format_ARGB32)
         image.fill(Qt.GlobalColor.transparent)
