@@ -24,6 +24,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--editor-events", action="store_true", help="Enable Linux editor IPC in work preview")
     parser.add_argument("--browser-events", action="store_true", help="Enable Linux Chromium IPC in work preview")
     parser.add_argument("--gnome-workspace-preview", action="store_true", help="Read optional GNOME workspace source")
+    parser.add_argument("--gnome-compact", action="store_true",
+                        help="Use the optional read-only GNOME source for the ordinary pet window")
     window_probes = parser.add_mutually_exclusive_group()
     window_probes.add_argument("--probe-overlay", action="store_true", help="Opt in to a local window experiment")
     window_probes.add_argument("--probe-wayland-silhouette", action="store_true",
@@ -35,6 +37,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--preview-atlas", nargs=2, type=Path, metavar=("PNG", "JSON"),
                         help="Load an authored atlas in a game or workspace preview only")
     args = parser.parse_args(argv)
+    if args.gnome_compact and (not sys.platform.startswith("linux") or args.smoke or args.smoke_controls
+                               or args.game_preview or args.workspace_preview or args.work_preview
+                               or args.editor_events or args.browser_events or args.gnome_workspace_preview):
+        parser.error("--gnome-compact requires the normal Linux pet window")
     if args.expect_qpa and not (args.smoke or args.smoke_controls):
         parser.error("--expect-qpa requires --smoke or --smoke-controls")
     if args.smoke_controls and (args.smoke or args.game_preview or args.workspace_preview
@@ -165,6 +171,11 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         ctrl = Controller(app, bank, mode, path / "settings.json")
+        if args.gnome_compact:
+            try:
+                ctrl.enable_compact_workspaces()
+            except ImportError:
+                print("GNOME compact mode requires QtDBus; ordinary Pampi remains available.", file=sys.stderr)
         instance.show_requested.connect(ctrl.show)
         return app.exec()
     finally:

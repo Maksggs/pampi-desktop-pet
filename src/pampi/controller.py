@@ -14,6 +14,7 @@ from .work_signals import Source, WorkScene
 from .platforms import WindowMode
 from .settings import Preferences
 from .ui_qt import PetWindow
+from .workspaces import Decision, Follow, Workspaces
 
 
 class Controller(QObject):
@@ -22,6 +23,10 @@ class Controller(QObject):
         self.app, self.bank, self.prefs_path = app, bank, prefs
         self.prefs = Preferences.load(prefs)
         self.preview = None
+        self.desk_policy = None
+        self.desk_snapshot = None
+        self.desk_source = None
+        self.desk_view = Decision(True, True, None)
         self.exiting = False
         self.app.aboutToQuit.connect(self._shutdown)
         self.clock = QElapsedTimer()
@@ -106,7 +111,7 @@ class Controller(QObject):
 
     def _sync_work(self, now: int):
         return self.work.suspend(self.exiting or self.prefs.quiet or not self.pet.visible
-                                 or self.preview is not None, now)
+                                 or self.preview is not None or not self.desk_view.interactive, now)
 
     def set_work_source(self, source: Source, enabled: bool) -> bool:
         if self.exiting or not sys.platform.startswith("linux"):
@@ -147,6 +152,79 @@ class Controller(QObject):
         menu.addAction("Симулятор A / B / C", lambda: self.open_game(workspaces="simulated"))
         if sys.platform.startswith("linux"):
             menu.addAction("GNOME, если источник доступен", lambda: self.open_game(workspaces="gnome"))
+            menu.aboutToShow.connect(lambda: self._desk_pin_menu(menu))
+
+    def _desk_pin_menu(self, menu: QMenu):
+        # The static preview actions stay in place. These ephemeral actions
+        # only exist for an explicitly enabled compact bridge.
+        for action in menu.actions()[2:]:
+            menu.removeAction(action)
+            action.deleteLater()
+        if self.desk_policy is None:
+            return
+        if self.tray is None or not QSystemTrayIcon.isSystemTrayAvailable():
+            menu.addAction("Для закрепления нужен системный трей").setEnabled(False)
+            return
+        if self.desk_policy.mode is Follow.PINNED:
+            menu.addAction("Следовать за рабочим столом", self._follow_compact)
+        else:
+            action = menu.addAction("Закрепить Пампи здесь", self._pin_compact)
+            action.setEnabled(self.desk_policy.available and self.desk_view.interactive)
+
+    def enable_compact_workspaces(self):
+        from .workspace_dbus import WorkspaceSource
+
+        self.desk_policy = Workspaces()
+        self.desk_source = WorkspaceSource(self.receive_desk_snapshot, parent=self)
+        self.desk_source.query()
+
+    def _pin_compact(self):
+        if self.desk_policy is not None and self.tray is not None and QSystemTrayIcon.isSystemTrayAvailable():
+            self.desk_policy.pin(self.clock.elapsed())
+            self.render()
+
+    def _follow_compact(self):
+        if self.desk_policy is not None:
+            self.desk_policy.follow(self.clock.elapsed())
+            self.render()
+
+    def receive_desk_snapshot(self, snapshot):
+        if self.exiting or self.desk_policy is None:
+            return
+        now = self.clock.elapsed()
+        policy, previous = self.desk_policy, self.desk_snapshot
+        sleeping = self.pet.clip in ("sleep", "sleep_tucked")
+        if snapshot is None:
+            if previous is not None:
+                policy.detach(now)
+        else:
+            if previous is None or previous.epoch != snapshot.epoch:
+                policy.detach(now)
+                policy.attach(snapshot.active, now)
+            else:
+                for desk in previous.workspaces - snapshot.workspaces:
+                    policy.remove(desk, now)
+                if snapshot.active != previous.active:
+                    policy.confirmed(snapshot.active, now, sleeping=sleeping)
+            if previous is None or previous.epoch != snapshot.epoch or previous.overview != snapshot.overview:
+                policy.overview_changed(snapshot.overview, now)
+        self.desk_snapshot = snapshot
+        self.render()
+
+    def _sync_desk_window(self, now):
+        if self.desk_policy is None:
+            return
+        # If the tray disappears, never leave an invisible pinned window
+        # that has no UI for returning to ordinary follow mode.
+        if self.desk_policy.mode is Follow.PINNED and not QSystemTrayIcon.isSystemTrayAvailable():
+            self.desk_policy.follow(now)
+        self.desk_view = self.desk_policy.tick(
+            now, sleeping=self.pet.clip in ("sleep", "sleep_tucked"), settled_body=True)
+        visible = self.pet.visible and self.preview is None and self.desk_view.visible
+        if not visible and self.window.isVisible():
+            self.window.hide()
+        elif visible and not self.window.isVisible() and not self.exiting:
+            self.window.show()
 
     def open_game(self, *, drafts: bool = False, workspaces: str | None = None):
         if self.exiting:
@@ -192,6 +270,8 @@ class Controller(QObject):
     def _shutdown(self):
         self.exiting = True
         self.timer.stop()
+        if self.desk_source is not None:
+            self.desk_source.close()
         self._sync_work(self.clock.elapsed())
         for port in self.work_ports.values():
             port.close()
@@ -238,7 +318,8 @@ class Controller(QObject):
         self.dispatch(Event.SHOW)
         with QSignalBlocker(self.control):
             self.control.hide()
-        self.window.show()
+        if self.desk_view.visible:
+            self.window.show()
 
     def set_size(self, size: int):
         self.prefs = replace(self.prefs, size=size)
@@ -255,6 +336,7 @@ class Controller(QObject):
 
     def render(self):
         now = self.clock.elapsed()
+        self._sync_desk_window(now)
         pose = self._sync_work(now)
         source = self.work.router.current
         label = ("Пампи: сигнал от VS Code" if source is Source.EDITOR else

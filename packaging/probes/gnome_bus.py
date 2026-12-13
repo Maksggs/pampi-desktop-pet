@@ -2,12 +2,16 @@
 import os
 from pathlib import Path
 import subprocess
+from unittest.mock import patch
 
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from pampi.animation import SpriteBank
+from pampi.controller import Controller
+from pampi.core import Event
 from pampi.game_preview import Preview
+from pampi.platforms import window_mode
 from pampi.workspace_feed import OBJECT_PATH, SERVICE
 from pampi.workspaces import Follow
 
@@ -54,6 +58,9 @@ def main():
     fixture = Fixture()
     window = Preview(SpriteBank.load(), gnome_workspaces=True)
     stage = window.stage
+    settings = Path(os.environ["XDG_CONFIG_HOME"]) / "compact-settings.json"
+    ctrl = Controller(app, SpriteBank.load(), window_mode(app.platformName()), settings)
+    ctrl.enable_compact_workspaces()
     try:
         window.show()
         wait_for(lambda: stage.game.desk == "fallback" and not window.pin_button.isEnabled(),
@@ -75,8 +82,36 @@ def main():
                  "new source without stale pin")
         assert stage.workspace_view.visible
         assert stage.workspace_reaction is None
-        print("GJS fixture to Qt: switch, source disappearance, fallback and restart passed")
+        wait_for(lambda: ctrl.desk_view.desk == "fixture-second:desk-1"
+                 and ctrl.window.isVisible(), "compact follows read-only source")
+        # No live tray on this private bus; model its availability independently
+        # of the input and compositor checks so a pinned state is testable.
+        with patch("pampi.controller.QSystemTrayIcon.isSystemTrayAvailable", return_value=True):
+            assert ctrl.desk_policy.pin(ctrl.clock.elapsed())
+            ctrl.dispatch(Event.SLEEP)
+            wait_for(lambda: ctrl.pet.clip == "sleep", "compact sleeps on pinned desk")
+            sleep_started = ctrl.pet.sleep_started
+            change_desk(1)
+            wait_for(lambda: ctrl.desk_view.desk == "fixture-second:desk-2"
+                     and not ctrl.window.isVisible(), "compact hides away without resetting sleep")
+            assert ctrl.pet.sleep_started == sleep_started
+            change_desk(0)
+            wait_for(lambda: ctrl.window.isVisible() and ctrl.desk_view.desk == "fixture-second:desk-1",
+                     "compact returns to pinned desk")
+            assert ctrl.pet.sleep_started == sleep_started
+            ctrl.hide()
+            fixture.stop()
+            wait_for(lambda: ctrl.desk_snapshot is None, "compact falls back")
+            assert not ctrl.window.isVisible(), "source loss reopened a manually hidden pet"
+            ctrl.show()
+            assert ctrl.window.isVisible(), "manual show failed after source loss"
+            assert ctrl.desk_policy.mode is Follow.ACTIVE
+        assert not settings.exists()
+        print("GJS fixture to Qt: preview and compact follow/pin, sleep, fallback and restart passed")
     finally:
+        ctrl._shutdown()
+        ctrl.window.hide()
+        ctrl.control.hide()
         window.close()
         fixture.stop()
 
