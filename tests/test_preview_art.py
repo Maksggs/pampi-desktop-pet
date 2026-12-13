@@ -247,6 +247,36 @@ class PreviewArtTests(unittest.TestCase):
                 y = frame.origin_for(pose.motion.ground_x, 162, 128)[1]
                 self.assertEqual(y + frame.anchor[1] / 2, 162)
 
+    def test_toy_retarget_starts_on_real_support_and_does_not_restart_the_glance(self):
+        from pampi.animation import palette
+        from pampi.atlas import load_draft_atlas
+
+        atlas = load_draft_atlas(self.bank.reference)
+        art = PreviewArt(self.bank, atlas)
+        for old, new, first, target, last in (("right", "left", 250, 80, 68),
+                                              ("left", "right", 80, 250, 280)):
+            game = Game(64, 446, 130)
+            game.set_enabled(True, 0)
+            game.toy(first, 0)
+            game.toy(target, 650)
+            support = game.advance(800)
+            self.assertTrue(support.toy_retarget)
+            self.assertIs(art.choose(support), atlas.animation("walk", old).frames[4])
+            glance = game.advance(890)
+            old_glance = art.choose(glance)
+            self.assertNotEqual(old_glance.image, self.bank.reference)
+            self.assertLessEqual(palette(old_glance.image), palette(self.bank.reference))
+            newest = game.toy(last, 940)
+            self.assertEqual(art.choose(game.advance(940)).image, old_glance.image)
+            step = atlas.animation("walk", new).frames[0]
+            for t in (1070, 1160, 1250):
+                shown = game.advance(t)
+                self.assertIs(art.choose(shown), step)
+                self.assertEqual(shown.motion.ground_x, support.motion.ground_x)
+            self.assertEqual(game.motion.destination, last)
+            toys = [i.id for i in game.advance(1250).items if i.kind.name == "TOY"]
+            self.assertEqual(toys, [newest])
+
     def test_pounce_withdraw_and_quiet_landing_reuse_grounded_right_poses(self):
         from pampi.atlas import load_draft_atlas
 

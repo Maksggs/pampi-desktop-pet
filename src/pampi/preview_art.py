@@ -1,4 +1,6 @@
 """Bind preview states to approved artwork without mirroring an ear."""
+from dataclasses import replace
+
 from PySide6.QtGui import QImage
 
 from .animation import FRAME_SIDE, SpriteBank
@@ -70,6 +72,8 @@ class PreviewArt:
         if phase in (JumpPhase.WITHDRAW, JumpPhase.QUIET_SETTLE):
             return self._jump_exit(pose.jump, facing)
         if pose.motion.phase is Phase.TURNING:
+            if pose.toy_retarget:
+                return self._toy_retarget_turn(pose.motion, facing)
             return self._turn_frame(pose.motion, facing)
         if pose.toy_launch is not None:
             return self._toy_launch(pose.toy_launch, facing)
@@ -152,6 +156,22 @@ class PreviewArt:
             # the already drawn raised pose, with the same ground anchor.
             return pounce.frames[0]
         return self.seated(self.bank.reference)
+
+    def _toy_retarget_turn(self, motion: MotionPose, facing: str) -> Frame:
+        # Keep the actual last support even if custom art is installed.
+        if motion.frame == 0:
+            return self._indexed("walk", facing, motion.turn_support_frame, 8)
+        target = "right" if motion.turn_to == 1 else "left"
+        if motion.frame >= 3:
+            return self._indexed("walk", target, 0, 8)
+        if self.atlas is not None:
+            exact = self.atlas.animation("toy_retarget", facing)
+            if exact is not None and len(exact.frames) == 4:
+                return exact.frames[motion.frame]
+        if motion.frame == 1:
+            # Front-facing glance while keeping the same world foot anchor.
+            return self.seated(self.workspace_art.looking_sideways(self.bank.reference, 1 if target == "right" else -1))
+        return self._turn_frame(replace(motion, frame=3), facing)
 
     def _turn_frame(self, motion: MotionPose, facing: str) -> Frame:
         if self.atlas is None or motion.turn_to is None:

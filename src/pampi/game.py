@@ -19,6 +19,7 @@ class GamePose:
     visible: bool
     toy_pickup: tuple[int, int] | None = None
     toy_launch: int | None = None
+    toy_retarget: bool = False
 
     @property
     def action(self) -> str:
@@ -62,6 +63,7 @@ class Game:
         self.queued: Intent | None = None
         self._toy_target: int | None = None
         self._toy_throw_at = 0
+        self._toy_retarget = False
         self._toy_pickup: tuple[int, int] | None = None
         self._delivery: Delivery | None = None
         self.waiting_for_lift = False
@@ -122,7 +124,9 @@ class Game:
         age = now - self.motion.changed
         launch = (age if self._toy_target is not None and motion.phase is Phase.RISING
                   and jump.phase is JumpPhase.SITTING and 0 <= age < CLIPS["toy_launch"].length else None)
-        return GamePose(motion, jump, items, self.visible, pickup, launch)
+        retarget = (self._toy_target is not None and self._toy_retarget
+                    and motion.phase is Phase.TURNING and motion.turn_support_frame is not None)
+        return GamePose(motion, jump, items, self.visible, pickup, launch, retarget)
 
     def advance(self, now: int) -> GamePose:
         self.props.advance(now)
@@ -317,6 +321,8 @@ class Game:
             return None
         self.waiting_for_lift = False
         x = min(self.motion.hi, max(self.motion.lo, x))
+        self._toy_retarget = (self._toy_target is not None
+                              and pose.motion.phase in (Phase.WALKING, Phase.TURNING))
         pid = self.props.add(Kind.TOY, self.desk, x, ttl=30_000)
         self._toy_target = pid
         self._toy_throw_at = now
