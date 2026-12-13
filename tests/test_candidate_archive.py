@@ -67,10 +67,20 @@ class CandidateArchiveTests(unittest.TestCase):
             self.assertEqual(info["tier"], "test")
             self.assertEqual(info["system"], "Windows")
             self.assertIn("PyInstaller", info["dependencies"])
+            self.assertEqual(set(info["package_license_declarations"]), set(info["dependencies"]))
+            for name in info["packages_without_included_notice"]:
+                self.assertNotIn(name, info["included_notices"])
             (app / "Pampi.exe").write_bytes(b"fixture")
             scratch = root / "Unpacked Пампи"
             self.script["create_and_unpack"]("Windows", bundle, "Pampi", root / "windows.zip", scratch)
             self.assertEqual(metadata["bundle_info"](scratch, "Windows"), info)
+            import json
+
+            wrong = dict(info, packages_without_included_notice=["invented notice gap"])
+            manifest = scratch / "Pampi/_internal/pampi-build/BUILD_INFO.json"
+            manifest.write_text(json.dumps(wrong), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "notice inventory"):
+                metadata["bundle_info"](scratch, "Windows")
             with self.assertRaises((ValueError, FileNotFoundError)):
                 metadata["bundle_info"](scratch, "Darwin")
             (scratch / "Pampi/_internal/pampi-build/BUILD_INFO.json").write_text("{}", encoding="utf-8")

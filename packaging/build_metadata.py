@@ -20,6 +20,20 @@ def _version(package):
     return distribution(package).version
 
 
+def _declared_license(package):
+    metadata = distribution(package).metadata
+    expression = metadata.get("License-Expression")
+    label = expression or metadata.get("License")
+    # Keep short wheel declarations only. Detailed notices are actual files,
+    # not a guessed SPDX expression based on a trove classifier.
+    if not isinstance(label, str):
+        return None
+    label = " ".join(label.split())
+    if not label or len(label) > 400 or label.lower() == "unknown":
+        return None
+    return {"field": "License-Expression" if expression else "License", "value": label}
+
+
 def _notice_from_distribution(package, destination):
     dist = distribution(package)
     paths = []
@@ -66,6 +80,8 @@ def stage_info(root: Path, destination: Path, system: str) -> dict:
         shutil.copyfile(cpython, notices / name)
         found["CPython"].append(name)
     info["included_notices"] = {k: v for k, v in found.items() if v}
+    info["package_license_declarations"] = {package: _declared_license(package) for package in DEPENDENCIES}
+    info["packages_without_included_notice"] = sorted(package for package, files in found.items() if not files)
     info["notice_coverage"] = "discovered provider notices only; not a redistribution approval"
     (destination / "BUILD_INFO.json").write_text(json.dumps(info, indent=2, sort_keys=True) + "\n",
                                                 encoding="utf-8")
@@ -82,7 +98,21 @@ def bundle_info(bundle: Path, system: str) -> dict:
             or any(not isinstance(data.get(k), str) or not data[k] for k in required)
             or set(data.get("dependencies", {})) != set(DEPENDENCIES)):
         raise ValueError("invalid test bundle metadata")
-    for filenames in data["included_notices"].values():
+    included = data["included_notices"]
+    if "package_license_declarations" in data:
+        declarations = data["package_license_declarations"]
+        if not isinstance(declarations, dict) or set(declarations) != set(DEPENDENCIES):
+            raise ValueError("invalid package license metadata")
+        for entry in declarations.values():
+            if entry is not None and (not isinstance(entry, dict) or set(entry) != {"field", "value"}
+                                      or entry["field"] not in ("License-Expression", "License")
+                                      or not isinstance(entry["value"], str)
+                                      or not 1 <= len(entry["value"]) <= 400):
+                raise ValueError("invalid package license declaration")
+        expected_missing = sorted(({*DEPENDENCIES, "CPython"}) - set(included))
+        if data.get("packages_without_included_notice") != expected_missing:
+            raise ValueError("inconsistent notice inventory")
+    for filenames in included.values():
         for name in filenames:
             if not re.fullmatch(r"[A-Za-z0-9._-]+", name) or not (metadata / "notices" / name).is_file():
                 raise ValueError("missing or invalid included notice")
