@@ -7,6 +7,7 @@ from .core import CLIPS
 from .game import GamePose
 from .jump import JumpPhase, JumpPose
 from .motion import MotionPose, Phase
+from .workspace_art import WORKSPACE_FRAMES, WorkspaceArt
 
 MOTION = {
     Phase.RISING: ("stand_up", 4),
@@ -15,26 +16,6 @@ MOTION = {
     Phase.SITTING_DOWN: ("stop_and_sit", 4),
 }
 POUNCE = {JumpPhase.CROUCH: 0, JumpPhase.AIRBORNE: 2, JumpPhase.LANDING: 4}
-WORKSPACE_FRAMES = {"workspace_ear": (3, 100), "workspace_peek": (5, 90),
-                    "workspace_sleep_return": (3, 140)}
-WORKSPACE_MS = {tag: count * duration for tag, (count, duration) in WORKSPACE_FRAMES.items()}
-
-
-def _ear_tilt(base: QImage, *, left: int, right: int, top: int, base_y: int,
-              shift: int) -> QImage:
-    """A nearest-pixel shear of the tall ear only; zero motion at its root."""
-    image = base.copy()
-    for y in range(top, base_y):
-        offset = round(shift * (base_y - y) / (base_y - top))
-        if not offset:
-            continue
-        for x in range(left, right):
-            source_x = x - offset
-            pixel = base.pixel(source_x, y) if left <= source_x < right else base.pixel(left, y)
-            image.setPixel(x, y, pixel)
-    return image
-
-
 def _tuck_paws(base: QImage, strength: int) -> QImage:
     """Preview-only bend: shorten the legs gradually below the chest."""
     source = base.convertToFormat(QImage.Format.Format_ARGB32)
@@ -54,7 +35,7 @@ class PreviewArt:
         self.bank = bank
         self.atlas = atlas
         self._anchors: dict[int, tuple[int, int]] = {}
-        self._ear_images: dict[bool, QImage] = {}
+        self.workspace_art = WorkspaceArt()
         self._tucked_frames: dict[int, Frame] = {}
 
     def seated(self, image: QImage) -> Frame:
@@ -120,18 +101,8 @@ class PreviewArt:
             clip = self.atlas.animation(tag, "front")
             if clip is not None and len(clip.frames) == count:
                 return clip.frame_at(elapsed)
-        index = elapsed // duration
         base = self.bank.image_for("sleep", 0) if sleeping else self.bank.reference
-        if index not in ((1, 2) if tag == "workspace_peek" else (1,)):
-            return self.seated(base)
-        if sleeping not in self._ear_images:
-            area = (104, 173, 64, 96, -4) if sleeping else (108, 183, 10, 58, 6)
-            left, right, top, base_y, shift = area
-            self._ear_images[sleeping] = _ear_tilt(
-                base.convertToFormat(QImage.Format.Format_ARGB32),
-                left=left, right=right, top=top, base_y=base_y, shift=shift,
-            )
-        return self.seated(self._ear_images[sleeping])
+        return self.seated(self.workspace_art.image(tag, elapsed, base))
 
     def _carry_frame(self, picked: int, drop_age: int | None) -> Frame:
         base = self.seated(self.bank.reference)

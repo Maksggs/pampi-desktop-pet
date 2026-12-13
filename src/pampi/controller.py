@@ -14,6 +14,7 @@ from .work_signals import Source, WorkScene
 from .platforms import WindowMode
 from .settings import Preferences
 from .ui_qt import PetWindow
+from .workspace_art import WORKSPACE_MS, WorkspaceArt
 from .workspaces import Decision, Follow, Workspaces
 
 
@@ -27,6 +28,8 @@ class Controller(QObject):
         self.desk_snapshot = None
         self.desk_source = None
         self.desk_view = Decision(True, True, None)
+        self.desk_reaction = None
+        self.desk_art = WorkspaceArt()
         self.exiting = False
         self.app.aboutToQuit.connect(self._shutdown)
         self.clock = QElapsedTimer()
@@ -221,6 +224,10 @@ class Controller(QObject):
         self.desk_view = self.desk_policy.tick(
             now, sleeping=self.pet.clip in ("sleep", "sleep_tucked"), settled_body=True)
         visible = self.pet.visible and self.preview is None and self.desk_view.visible
+        if not visible or self.desk_snapshot is None:
+            self.desk_reaction = None
+        elif self.desk_view.reaction is not None:
+            self.desk_reaction = (self.desk_view.reaction, now)
         if not visible and self.window.isVisible():
             self.window.hide()
         elif visible and not self.window.isVisible() and not self.exiting:
@@ -352,6 +359,14 @@ class Controller(QObject):
         frame = self.bank.image_for(pose.clip, pose.frame)
         asleep = pose.clip in ("sleep", "sleep_tucked")
         breath = (0, 1, 2, 1)[pose.frame] if asleep else 0
+        if self.desk_reaction is not None:
+            tag, started = self.desk_reaction
+            age = now - started
+            eligible = asleep if tag == "workspace_sleep_return" else pose.clip == "idle"
+            if age >= WORKSPACE_MS[tag] or not eligible:
+                self.desk_reaction = None
+            else:
+                frame = self.desk_art.image(tag, age, frame)
         low_head = (asleep or pose.clip in ("rest_no_petting", "settling_pet_curled")
                     or (pose.clip in ("wake_short_tucked", "stretch_tucked") and pose.frame == 0)
                     or (pose.clip == "fall_asleep" and pose.frame >= 2)

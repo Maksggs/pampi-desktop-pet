@@ -84,6 +84,13 @@ def main():
         assert stage.workspace_reaction is None
         wait_for(lambda: ctrl.desk_view.desk == "fixture-second:desk-1"
                  and ctrl.window.isVisible(), "compact follows read-only source")
+        change_desk(1)
+        wait_for(lambda: ctrl.desk_reaction is not None, "single awake reaction")
+        assert ctrl.desk_reaction[0] == "workspace_ear"
+        wait_for(lambda: ctrl.desk_reaction is None, "awake reaction completes")
+        change_desk(0)
+        wait_for(lambda: ctrl.desk_view.desk == "fixture-second:desk-1"
+                 and ctrl.desk_reaction is None, "awake reaction doesn't loop")
         # No live tray on this private bus; model its availability independently
         # of the input and compositor checks so a pinned state is testable.
         with patch("pampi.controller.QSystemTrayIcon.isSystemTrayAvailable", return_value=True):
@@ -98,6 +105,9 @@ def main():
             change_desk(0)
             wait_for(lambda: ctrl.window.isVisible() and ctrl.desk_view.desk == "fixture-second:desk-1",
                      "compact returns to pinned desk")
+            assert ctrl.pet.sleep_started == sleep_started
+            assert ctrl.desk_reaction[0] == "workspace_sleep_return"
+            wait_for(lambda: ctrl.desk_reaction is None, "sleep reaction completes")
             assert ctrl.pet.sleep_started == sleep_started
             ctrl.hide()
             fixture.stop()

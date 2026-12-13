@@ -9,7 +9,8 @@ from .core import CLIPS
 from .game import Game, PICKUP_CONTACT, PICKUP_LENGTH
 from .hunt import Hunt
 from .motion import Phase
-from .preview_art import PreviewArt, WORKSPACE_MS
+from .preview_art import PreviewArt
+from .workspace_art import WORKSPACE_MS
 from .jump import JumpPhase
 from .gestures import Carry, Gesture, Press
 from .prop_art import ground_box, paint_covering_paw, paint_prop, prop_box, retrieve_note_box
