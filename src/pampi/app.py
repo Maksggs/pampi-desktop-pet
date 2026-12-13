@@ -26,9 +26,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--probe-overlay", action="store_true", help="Opt in to a local window experiment")
     parser.add_argument("--draft-art", action="store_true", help="Opt in to provisional sprite studies")
     parser.add_argument("--smoke", action="store_true", help="Render one frame and exit")
+    parser.add_argument("--expect-qpa", help="Require a specific Qt backend in smoke mode")
     parser.add_argument("--preview-atlas", nargs=2, type=Path, metavar=("PNG", "JSON"),
                         help="Load an authored atlas in a game or workspace preview only")
     args = parser.parse_args(argv)
+    if args.expect_qpa and not args.smoke:
+        parser.error("--expect-qpa requires --smoke")
     if args.preview_atlas and (not (args.game_preview or args.workspace_preview or args.gnome_workspace_preview)
                                or args.work_preview or args.editor_events or args.browser_events):
         parser.error("--preview-atlas requires a game or workspace preview")
@@ -36,7 +39,21 @@ def main(argv: list[str] | None = None) -> int:
     app.setApplicationName("Pampi")
     app.setOrganizationName("Pampi")
     qpa = app.platformName()
+    if args.expect_qpa and qpa != args.expect_qpa:
+        print(f"Expected Qt backend {args.expect_qpa}; loaded {qpa}", file=sys.stderr)
+        return 2
     mode = window_mode(qpa, probe=args.probe_overlay)
+
+    def verify_render(widget, image):
+        if image.isNull():
+            return 1
+        if args.expect_qpa:
+            handle = widget.windowHandle()
+            if handle is None or not handle.isExposed():
+                print("Smoke window did not become exposed.", file=sys.stderr)
+                return 1
+        return 0
+
     bank = SpriteBank.load(drafts=args.draft_art)
     if (args.game_preview or args.workspace_preview or args.gnome_workspace_preview
             or args.work_preview or args.editor_events or args.browser_events):
@@ -80,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(json.dumps({"qpa": qpa, "preview": True,
                                   "sprite": [bank.reference.width(), bank.reference.height()],
                                   "rendered": [image.width(), image.height()]}))
-                app.exit(int(image.isNull()))
+                app.exit(verify_render(preview, image))
             QTimer.singleShot(100, finish_preview)
         return app.exec()
 
@@ -94,7 +111,7 @@ def main(argv: list[str] | None = None) -> int:
                               "mode": mode.label, "sprite": [bank.reference.width(), bank.reference.height()],
                               "rendered": [img.width(), img.height()],
                               "enabled_clips": sorted(bank.clips), "draft_art": args.draft_art}))
-            app.exit(int(img.isNull()))
+            app.exit(verify_render(window, img))
         QTimer.singleShot(100, finish)
         return app.exec()
 

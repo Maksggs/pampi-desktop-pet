@@ -50,6 +50,8 @@ def create_and_unpack(system: str, bundle: Path, bundle_name: str,
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--platform", required=True, choices=sorted({target[0] for target in TARGETS.values()}))
+    parser.add_argument("--native-window-check", action="store_true",
+                        help="Also open the unpacked window using the Windows or macOS Qt backend")
     parser.add_argument("--bundle", type=Path, default=Path("dist/candidate/bundle"))
     parser.add_argument("--out", type=Path, default=Path("dist/candidate/archives"))
     args = parser.parse_args()
@@ -57,6 +59,9 @@ def main():
     target = TARGETS.get((system, platform.machine().lower()))
     if target is None or target[0] != args.platform:
         parser.error(f"requested {args.platform} on incompatible {system}/{platform.machine()}")
+    native_qpa = {"Windows": "windows", "Darwin": "cocoa"}.get(system)
+    if args.native_window_check and not native_qpa:
+        parser.error("--native-window-check is only for Windows and macOS")
     label, suffix, bundle_name = target
     bundle = args.bundle.resolve()
     if not (bundle / bundle_name).is_dir():
@@ -73,6 +78,8 @@ def main():
         if bundle_info(Path(scratch), system) != expected_info:
             raise RuntimeError("archive changed candidate metadata")
         smoke_bundle(Path(scratch), system)
+        if args.native_window_check:
+            smoke_bundle(Path(scratch), system, qpa=native_qpa)
     digest.write_bytes(f"{checksum(archive)}  {archive.name}\n".encode("ascii"))
     print(f"Verified extracted candidate: {archive}")
 

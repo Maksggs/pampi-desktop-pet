@@ -61,7 +61,11 @@ jobs:
           xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dist/candidate/bundle/Pampi/Pampi --smoke
           xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dist/candidate/bundle/Pampi/Pampi --smoke --game-preview --draft-art
       - name: Archive and smoke-test extracted candidate
+        if: runner.os == 'Linux'
         run: python packaging/archive_candidate.py --platform ${{ matrix.platform }}
+      - name: Check extracted candidate with its native window backend
+        if: runner.os != 'Linux'
+        run: python packaging/archive_candidate.py --platform ${{ matrix.platform }} --native-window-check
       - uses: actions/upload-artifact@v4
         with:
           name: Pampi-${{ matrix.platform }}-test

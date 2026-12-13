@@ -16,13 +16,14 @@ BINARIES = {
 }
 
 
-def smoke_bundle(bundle: Path, system: str) -> None:
-    env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+def smoke_bundle(bundle: Path, system: str, *, qpa: str | None = None) -> None:
+    env = dict(os.environ, QT_QPA_PLATFORM=qpa or "offscreen")
+    platform_check = ["--expect-qpa", qpa] if qpa else []
     for key in ("PYTHONPATH", "PYTHONHOME"):
         env.pop(key, None)
     binary = bundle.resolve() / BINARIES[system]
     for args in (("--smoke",), ("--smoke", "--game-preview")):
-        subprocess.run([str(binary), *args], cwd=bundle, env=env, timeout=45, check=True)
+        subprocess.run([str(binary), *args, *platform_check], cwd=bundle, env=env, timeout=45, check=True)
 
 
 def main():
