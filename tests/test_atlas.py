@@ -24,7 +24,7 @@ class AtlasTests(unittest.TestCase):
         self.assertEqual(palette(frame.image), palette(self.ref))
 
     def test_all_planned_tags_can_be_imported(self):
-        plan = (Path(__file__).resolve().parents[1] / "docs" / "ANIMATION_PLAN.txt").read_text()
+        plan = (Path(__file__).resolve().parents[1] / "docs" / "ANIMATION_PLAN.txt").read_text(encoding="utf-8")
         tags = re.findall(r"^\d+\. .*?\[([a-z0-9_]+)\]", plan, re.M)
         self.assertEqual(len(tags), 47)
         self.assertLessEqual(set(tags), TAGS)
