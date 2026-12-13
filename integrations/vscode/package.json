@@ -3,6 +3,7 @@
   "displayName": "Pampi Work Signals",
   "description": "Optional local editor activity hints for Pampi.",
   "publisher": "Maksggs",
+  "repository": {"type": "git", "url": "https://github.com/Maksggs/pampi-desktop-pet.git"},
   "version": "0.1.0",
   "engines": {"vscode": "^1.85.0"},
   "main": "./extension.js",
@@ -20,7 +21,7 @@
           "type": "boolean",
           "default": false,
           "scope": "application",
-          "description": "Send only an activity or blur signal to the local Pampi preview. No text, names or keys are sent."
+          "description": "Send only an activity or blur signal to the local Pampi desktop app. No text, names or keys are sent."
         }
       }
     }
