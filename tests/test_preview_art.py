@@ -37,6 +37,37 @@ class PreviewArtTests(unittest.TestCase):
             self.assertEqual((origin[0] + frame.anchor[0] / 2, origin[1] + frame.anchor[1] / 2),
                              (130, 162))
 
+    def test_toy_launch_glance_and_lean_use_same_ground_point_without_restart(self):
+        from pampi.atlas import load_draft_atlas
+
+        atlas = load_draft_atlas(self.bank.reference)
+        art = PreviewArt(self.bank, atlas)
+        directions = {}
+        for direction, target, second in (("right", 360, 390), ("left", 64, 70)):
+            game = Game(64, 446, 220)
+            game.set_enabled(True, 0)
+            game.toy(target, 10)
+            pose = game.advance(10)
+            directions[direction] = frame = art.choose(pose).image
+            self.assertNotEqual(frame, self.bank.reference)
+            self.assertLessEqual(palette(frame), palette(self.bank.reference))
+            self.assertEqual(pose.toy_launch, 0)
+            game.toy(second, 110)
+            lean = game.advance(110)
+            self.assertEqual(lean.toy_launch, 100)
+            self.assertIs(art.choose(lean), atlas.animation("stand_up", direction).frames[1])
+            self.assertIs(art.choose(game.advance(170)), atlas.animation("stand_up", direction).frames[2])
+            landed = game.advance(250)
+            self.assertIsNone(landed.toy_launch)
+            self.assertIs(art.choose(landed), atlas.animation("stand_up", direction).frames[2])
+            for t in (310, 409):
+                moving = game.advance(t)
+                shown = art.choose(moving)
+                self.assertEqual(moving.motion.ground_x, 220)
+                self.assertEqual(shown.origin_for(220, 162, 128)[1] + shown.anchor[1] / 2, 162)
+            self.assertIs(art.choose(game.advance(410)), atlas.animation("walk", direction).frames[0])
+        self.assertNotEqual(directions["left"], directions["right"])
+
     def test_missing_direction_and_incomplete_clip_use_reference(self):
         art = self.art(self.clip("walk", "right", 8), self.clip("stand_up", "left", 1))
         self.game.walk_to(70, 0)

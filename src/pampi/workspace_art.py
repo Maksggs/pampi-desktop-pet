@@ -23,7 +23,20 @@ def _ear_tilt(base: QImage, *, left: int, right: int, top: int, base_y: int,
 
 class WorkspaceArt:
     def __init__(self):
-        self._ear_images: dict[tuple[int, bool], QImage] = {}
+        self._ear_images: dict[tuple[int, bool, int], QImage] = {}
+
+    def looking_sideways(self, base: QImage, direction: int) -> QImage:
+        return self._tilted(base, False, 6 if direction > 0 else -6)
+
+    def _tilted(self, base: QImage, sleeping: bool, shift: int) -> QImage:
+        key = base.cacheKey(), sleeping, shift
+        if key not in self._ear_images:
+            area = (104, 173, 64, 96) if sleeping else (108, 183, 10, 58)
+            left, right, top, base_y = area
+            self._ear_images[key] = _ear_tilt(
+                base.convertToFormat(QImage.Format.Format_ARGB32),
+                left=left, right=right, top=top, base_y=base_y, shift=shift)
+        return self._ear_images[key]
 
     def image(self, tag: str, elapsed: int, base: QImage) -> QImage:
         count, duration = WORKSPACE_FRAMES[tag]
@@ -33,11 +46,4 @@ class WorkspaceArt:
         if index not in ((1, 2) if tag == "workspace_peek" else (1,)):
             return base
         sleeping = tag == "workspace_sleep_return"
-        key = base.cacheKey(), sleeping
-        if key not in self._ear_images:
-            area = (104, 173, 64, 96, -4) if sleeping else (108, 183, 10, 58, 6)
-            left, right, top, base_y, shift = area
-            self._ear_images[key] = _ear_tilt(
-                base.convertToFormat(QImage.Format.Format_ARGB32),
-                left=left, right=right, top=top, base_y=base_y, shift=shift)
-        return self._ear_images[key]
+        return self._tilted(base, sleeping, -4 if sleeping else 6)

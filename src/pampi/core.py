@@ -51,6 +51,7 @@ CLIPS: Final = {
     "trail_click": Clip((110,) * 4),
     "toy_offer": Clip((110,) * 4),
     "toy_pickup": Clip((110,) * 3),
+    "toy_launch": Clip((80,) * 3),
     "delivery_dismiss": Clip((130,) * 4),
     "tail_flick": Clip((150,) * 6),
     "doze_sitting": Clip((150,) * 5, next_clip="fall_asleep"),

@@ -71,6 +71,8 @@ class PreviewArt:
             return self._jump_exit(pose.jump, facing)
         if pose.motion.phase is Phase.TURNING:
             return self._turn_frame(pose.motion, facing)
+        if pose.toy_launch is not None:
+            return self._toy_launch(pose.toy_launch, facing)
         if pose.motion.phase in MOTION:
             tag, count = MOTION[pose.motion.phase]
             return self._indexed(tag, facing, pose.motion.frame, count)
@@ -92,6 +94,17 @@ class PreviewArt:
         if pet_frame is not None:
             return self.seated(self.bank.image_for("idle_pet_head", pet_frame))
         return self.seated(self.bank.reference)
+
+    def _toy_launch(self, age: int, facing: str) -> Frame:
+        index = CLIPS["toy_launch"].frame(age)
+        direct = self.atlas.animation("toy_launch", facing) if self.atlas is not None else None
+        if direct is not None and len(direct.frames) == 3:
+            return direct.frames[index]
+        # Draw the glance within the existing rise, not as a second state
+        # which could replay when another toy replaces the target.
+        if index == 0:
+            return self.seated(self.workspace_art.looking_sideways(self.bank.reference, 1 if facing == "right" else -1))
+        return self._indexed("stand_up", facing, index, 4)
 
     def _workspace_frame(self, tag: str, elapsed: int, sleeping: bool) -> Frame | None:
         count, duration = WORKSPACE_FRAMES[tag]

@@ -18,6 +18,7 @@ class GamePose:
     items: tuple[Prop, ...]
     visible: bool
     toy_pickup: tuple[int, int] | None = None
+    toy_launch: int | None = None
 
     @property
     def action(self) -> str:
@@ -118,7 +119,10 @@ class Game:
         items = self._items_at(now)
         pickup = ((self._toy_pickup[0], now - self._toy_pickup[1])
                   if self._toy_pickup is not None else None)
-        return GamePose(motion, jump, items, self.visible, pickup)
+        age = now - self.motion.changed
+        launch = (age if self._toy_target is not None and motion.phase is Phase.RISING
+                  and jump.phase is JumpPhase.SITTING and 0 <= age < CLIPS["toy_launch"].length else None)
+        return GamePose(motion, jump, items, self.visible, pickup, launch)
 
     def advance(self, now: int) -> GamePose:
         self.props.advance(now)
