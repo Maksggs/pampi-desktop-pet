@@ -222,3 +222,24 @@ for future adapters, with per-endpoint source identity, a 64-byte maximum
 body, timeout, and a lock preventing two app instances replacing the same
 endpoint. It is not started by the normal app or simulator. Adapter
 registration and live client compatibility have not been tested.
+
+## 2026-12-13 — click-through in nested Weston
+
+On Ubuntu x86_64, Weston 13.0.0 (desktop shell, X11 backend and Pixman)
+ran inside a fresh Xvfb, with its own X cookie and Wayland runtime.
+Both fixture windows used Qt's native `wayland` backend. At scale 1, an
+XTEST click routed through Weston to the green window behind a transparent
+corner. After remapping the upper fixture, a click on the visible head
+reached Pampi only. No Qt mouse events were injected directly.
+
+Run `bash packaging/probes/wayland_input.sh` with Weston ≥13, Xvfb, xauth,
+libXtst and the project venv. The probe supports
+`PAMPI_WESTON_EXECUTABLE` and `PAMPI_WESTON_SHELL_CLIENT` when testing a
+locally extracted Weston. For the extracted Ubuntu 13 package, expose
+Weston's library directories and point `WESTON_MODULE_MAP` to the extracted
+X11 backend and desktop shell. The probe creates and deletes its own
+runtime; it never uses the real desktop for input.
+
+This checks the two click routes in Weston, not GNOME/Mutter, other
+compositors, fractional Wayland scaling, focus stealing or always-on-top
+behavior. It does not activate the experimental mode by default.
