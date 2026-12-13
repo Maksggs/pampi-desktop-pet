@@ -223,6 +223,41 @@ class ControlTests(unittest.TestCase):
                 ctrl.window.close()
                 ctrl.control.close()
 
+    def test_petting_a_tapping_paw_waits_for_contact_in_the_compact_window(self):
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtTest import QTest
+        from pampi.work_signals import Source
+
+        with TemporaryDirectory() as d:
+            ctrl = Controller(self.app, SpriteBank.load(), window_mode(self.app.platformName()),
+                              Path(d) / "settings.json")
+            ticks = [20]
+            ctrl.clock = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+            try:
+                ctrl.set_work_quiet(False)
+                ctrl.work.configure(Source.EDITOR, True, 20)
+                ctrl._work_signal(Source.EDITOR, b'{"event":"activity"}')
+                ticks[0] = 170
+                ctrl.render()
+                head = next(QPoint(x, y) for y in range(45, 80) for x in range(45, 100)
+                            if ctrl.window.area_at(x, y) == "head")
+                QTest.mouseClick(ctrl.window, Qt.MouseButton.LeftButton, pos=head)
+                self.assertEqual(ctrl.frame_key[0], ctrl.bank.clips["coding"][1].cacheKey())
+                ticks[0] = 320
+                ctrl.render()
+                self.assertEqual(ctrl.frame_key[0], ctrl.bank.reference.cacheKey())
+                ticks[0] = 540
+                ctrl.render()
+                self.assertEqual(ctrl.frame_key[0], ctrl.bank.clips["coding_pet"][2].cacheKey())
+                ctrl._work_signal(Source.EDITOR, b'{"event":"blur"}')
+                ticks[0] = 760
+                ctrl.render()
+                self.assertIsNone(ctrl.work.clip)
+            finally:
+                ctrl._shutdown()
+                ctrl.window.close()
+                ctrl.control.close()
+
     def test_lying_sleep_breathes_without_shifting_floor_and_is_not_woken_by_touch(self):
         from PySide6.QtCore import QPoint, Qt
         from PySide6.QtTest import QTest

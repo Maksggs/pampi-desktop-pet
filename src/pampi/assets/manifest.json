@@ -168,6 +168,12 @@
       "idle.png",
       "coding_pose_5.png"
     ],
+    "coding_pet": [
+      "idle.png",
+      "blink_half.png",
+      "pet_happy.png",
+      "idle.png"
+    ],
     "coding_stop": [
       "coding_pose_6.png",
       "coding_pose_6.png",

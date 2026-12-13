@@ -82,6 +82,7 @@ CLIPS: Final = {
     "browser_blur": Clip((110,) * 3),
     "coding": Clip((140,) * 6, True, None),
     "coding_stop": Clip((120,) * 3),
+    "coding_pet": Clip((110,) * 4),
 }
 
 

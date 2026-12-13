@@ -113,6 +113,7 @@ class WorkScene:
         self.clip: str | None = None
         self.started = 0
         self.exit_at: int | None = None
+        self.coding_pet_pending = False
         self.browser_pending = False
         self.suspended = False
 
@@ -126,6 +127,7 @@ class WorkScene:
 
     def _play(self, clip: str | None, now: int) -> None:
         self.clip, self.started, self.exit_at = clip, now, None
+        self.coding_pet_pending = False
 
     def _apply(self, change: Change | None, now: int) -> None:
         apply_to_pet(self.pet, change, now)
@@ -144,7 +146,22 @@ class WorkScene:
             self._apply(self.router.receive(source, message, now), now)
         return self.advance(now)
 
+    def _coding_contact_at(self, now: int) -> int:
+        cadence = CLIPS["coding"].frames[0]
+        interval = (now - self.started) // cadence
+        # Every odd frame has a lifted paw, including the last in the loop.
+        return self.started + (interval + 1) * cadence if interval % 2 else now
+
     def command(self, event: Event, now: int) -> WorkPose:
+        if event in (Event.PET_HEAD, Event.PET_HOLD_START, Event.PET_HOLD_END):
+            pose = self.advance(now)
+            if self.coding_pet_pending or self.clip == "coding_pet":
+                return pose
+            if pose.clip == "coding" and event is not Event.PET_HOLD_END:
+                self.pet.last_contact = now
+                self.coding_pet_pending = True
+                self.exit_at = self._coding_contact_at(now)
+                return self.advance(now)
         self.pet.handle(event, now)
         if event is Event.HIDE:
             self._play(None, now)
@@ -158,19 +175,15 @@ class WorkScene:
             self._play(None, now)
             return WorkPose(main.clip, main.frame, main.visible)
         source = self.router.current
-        if self.clip == "coding" and source is not Source.EDITOR:
-            if self.exit_at is None:
-                elapsed = now - self.started
-                cadence = CLIPS["coding"].frames[0]
-                interval = elapsed // cadence
-                frame = CLIPS["coding"].frame(elapsed)
-                # If the paw is up on K2 or K4, wait for the next contact.
-                self.exit_at = self.started + (interval + 1) * cadence if frame in (1, 3) else now
-            if now >= self.exit_at:
-                when = self.exit_at
-                self._play("coding_stop", when)
-        elif self.clip == "coding":
-            self.exit_at = None
+        if self.clip == "coding":
+            if self.coding_pet_pending or source is not Source.EDITOR:
+                if self.exit_at is None:
+                    self.exit_at = self._coding_contact_at(now)
+                if now >= self.exit_at:
+                    self._play("coding_pet" if self.coding_pet_pending else "coding_stop",
+                               self.exit_at)
+            else:
+                self.exit_at = None
         elif self.clip == "browser_input" and source is not Source.BROWSER:
             frame = CLIPS["browser_input"].frame(now - self.started)
             if frame == 0:
@@ -180,7 +193,7 @@ class WorkScene:
                 # not briefly show an ear that never finished perking.
                 offset = CLIPS["browser_blur"].frames[0] if frame == 1 else 0
                 self._play("browser_blur", now - offset)
-        if self.clip in ("coding_stop", "browser_blur"):
+        if self.clip in ("coding_stop", "browser_blur", "coding_pet"):
             if now - self.started >= CLIPS[self.clip].length:
                 self._play(None, now)
         if self.clip is None:

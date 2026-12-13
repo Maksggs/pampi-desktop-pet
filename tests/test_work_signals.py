@@ -129,9 +129,51 @@ class WorkSceneTests(unittest.TestCase):
     def test_pet_reaction_does_not_resume_coding_without_activity(self):
         s = self.s
         s.signal(Source.EDITOR, ACTIVE, 10)
-        self.assertEqual(s.command(Event.PET_HEAD, 30).clip, "idle_pet_head")
+        self.assertEqual(s.command(Event.PET_HEAD, 30).clip, "coding_pet")
         s.signal(Source.EDITOR, BLUR, 100)
         self.assertEqual(s.advance(600).clip, "idle")
+
+    def test_petting_waits_for_each_raised_stage_and_does_not_repeat(self):
+        from pampi.work_signals import WorkScene
+
+        for raised in (1, 3, 5):
+            with self.subTest(raised=raised):
+                work = WorkScene()
+                work.configure(Source.EDITOR, True, 0)
+                work.signal(Source.EDITOR, ACTIVE, 10)
+                touch = 10 + raised * 140 + 15
+                contact = 10 + (raised + 1) * 140
+                first = work.command(Event.PET_HEAD, touch)
+                self.assertEqual((first.clip, first.frame), ("coding", raised))
+                self.assertEqual(work.command(Event.PET_HOLD_START, contact - 1), first)
+                frame = work.advance(contact)
+                self.assertEqual((frame.clip, frame.frame), ("coding_pet", 0))
+                self.assertEqual(work.command(Event.PET_HOLD_END, contact + 115).frame, 1)
+                self.assertEqual(work.command(Event.PET_HEAD, contact + 335).frame, 3)
+                after = work.advance(contact + 440)
+                self.assertEqual((after.clip, after.frame), ("coding", 0))
+
+    def test_blur_and_source_switch_are_checked_after_pet_interlude(self):
+        s = self.s
+        s.signal(Source.EDITOR, ACTIVE, 10)
+        s.command(Event.PET_HEAD, 170)
+        self.assertEqual(s.signal(Source.EDITOR, BLUR, 200).frame, 1)
+        self.assertEqual(s.advance(290).clip, "coding_pet")
+        self.assertEqual(s.signal(Source.BROWSER, ACTIVE, 500).clip, "coding_pet")
+        self.assertEqual(s.signal(Source.BROWSER, BLUR, 600).clip, "coding_pet")
+        self.assertEqual(s.advance(730).clip, "idle")
+        s.signal(Source.EDITOR, ACTIVE, 800)
+        s.command(Event.PET_HEAD, 810)
+        self.assertEqual(s.signal(Source.BROWSER, ACTIVE, 900).clip, "coding_pet")
+        browser = s.advance(1250)
+        self.assertEqual((browser.clip, browser.frame), ("browser_input", 0))
+
+    def test_hiding_discards_waiting_pet_reaction(self):
+        s = self.s
+        s.signal(Source.EDITOR, ACTIVE, 10)
+        s.command(Event.PET_HEAD, 170)
+        self.assertFalse(s.command(Event.HIDE, 220).visible)
+        self.assertNotEqual(s.command(Event.SHOW, 400).clip, "coding_pet")
 
 
 class WorkDraftArtTests(unittest.TestCase):
@@ -150,6 +192,12 @@ class WorkDraftArtTests(unittest.TestCase):
             self.assertIs(clip[i], bank.reference)
         self.assertNotEqual(clip[1], clip[3])
         self.assertIs(bank.clips["coding_stop"][-1], bank.reference)
+        pet = bank.clips["coding_pet"]
+        self.assertIs(pet[0], bank.reference)
+        self.assertIs(pet[-1], bank.reference)
+        self.assertNotEqual(pet[1], pet[2])
+        for frame in pet:
+            self.assertLessEqual(palette(frame), ref_colors)
         work = WorkScene()
         work.configure(Source.EDITOR, True, 0)
         work.signal(Source.EDITOR, b'{"event":"activity"}', 0)
