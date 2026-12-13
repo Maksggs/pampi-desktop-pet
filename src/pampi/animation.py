@@ -114,6 +114,9 @@ class SpriteBank:
         stable["celebrate"] = (reference, half, happy, happy, happy, half, happy, reference)
         stable["trail_click"] = (half, stable["blink"][1], happy, reference)
         stable["delivery_dismiss"] = (half, reference, stable["blink"][1], half)
+        shy = _ear_tilt(half.convertToFormat(QImage.Format.Format_ARGB32),
+                        left=108, right=183, top=10, base_y=58, shift=-5)
+        stable["miss_comfort"] = (shy, half, happy, reference)
         tail = {amount: _tail_lift(reference, amount) for amount in (2, 4, 6, 9)}
         glance = _tail_lift(stable["blink"][0], 4)
         stable["tail_flick"] = (reference, tail[2], tail[4], tail[6], tail[2], reference)

@@ -625,6 +625,66 @@ class PreviewTests(unittest.TestCase):
                     stage.fresh()
                     self.assertIs(stage.pose.jump.phase, JumpPhase.SITTING)
 
+    def test_comfort_after_a_cursor_miss_has_its_own_frames_and_cannot_restart(self):
+        from pampi.animation import palette
+        from pampi.jump import JumpPhase
+
+        app = QApplication.instance() or QApplication([])
+        for interrupt in (None, "quiet", "workspace"):
+            with self.subTest(interrupt=interrupt):
+                bank = SpriteBank.load()
+                window = Preview(bank, simulate_workspaces=True)
+                self.addCleanup(window.close)
+                stage = window.stage
+                ticks = [0]
+                stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+                stage.set_hunt(True)
+                stage.hunt.observe((220, stage.FLOOR - 2), stage.game, 0)
+                ticks[0] = 1000
+                stage.fresh()
+                ticks[0] = 1280
+                stage.fresh()
+                self.assertIs(stage.pose.jump.phase, JumpPhase.AIRBORNE)
+                QTest.mouseClick(stage, Qt.MouseButton.LeftButton, pos=stage._placed_frame()[1].center())
+                self.assertIsNone(stage._comfort_started)
+                self.assertIs(stage.pose.jump.phase, JumpPhase.AIRBORNE)
+                ticks[0] = 1600
+                stage.fresh()
+                self.assertIs(stage.pose.jump.phase, JumpPhase.SITTING)
+                rest = stage._placed_frame()[1]
+                target = next(QPoint(x, y) for y in range(rest.top(), rest.center().y())
+                              for x in range(rest.left(), rest.right()) if stage._on_head(QPoint(x, y)))
+                cooldown = stage.hunt.cooldown_until
+                QTest.mouseClick(stage, Qt.MouseButton.LeftButton, pos=target)
+                self.assertEqual(stage._comfort_started, 1600)
+                first, _ = stage._placed_frame()
+                self.assertIs(first.image, bank.image_for("miss_comfort", 0))
+                self.assertNotEqual(first.image, bank.image_for("idle_pet_head", 0))
+                ticks[0] = 1710
+                QTest.mouseClick(stage, Qt.MouseButton.LeftButton, pos=target)
+                self.assertEqual(stage._comfort_started, 1600)
+                self.assertIs(stage._placed_frame()[0].image, bank.image_for("miss_comfort", 1))
+                if interrupt is not None:
+                    if interrupt == "quiet":
+                        stage.set_quiet(True)
+                    else:
+                        stage.simulate_desk("B")
+                    self.assertIsNone(stage._comfort_started)
+                    self.assertEqual(stage._miss_until, 0)
+                    continue
+                for index in (2, 3):
+                    ticks[0] = 1600 + 110 * index
+                    stage.fresh()
+                    frame, box = stage._placed_frame()
+                    self.assertIs(frame.image, bank.image_for("miss_comfort", index))
+                    self.assertEqual(box, rest)
+                    self.assertLessEqual(palette(frame.image), palette(bank.reference))
+                ticks[0] = 2040
+                stage.fresh()
+                self.assertIsNone(stage._comfort_started)
+                self.assertIs(stage._placed_frame()[0].image, bank.reference)
+                self.assertEqual(stage.hunt.cooldown_until, cooldown)
+
     def test_footprint_reaction_covers_only_nearby_live_mark(self):
         from pampi.props import Kind, Status
 

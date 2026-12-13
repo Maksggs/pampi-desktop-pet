@@ -22,6 +22,7 @@ from .workspace_feed import Snapshot
 class Stage(QWidget):
     FLOOR = 162
     TRAIL_STATUS = "Пампи делает вид, что след не её."
+    MISS_COMFORT_STATUS = "Пампи: «Это была разминка»."
     SIDE = 128
     # Pixel shifts on the virtual canvas, not the top-level window. The
     # foreground edge hides the body until it clears the floor line.
@@ -40,6 +41,7 @@ class Stage(QWidget):
         self.game.set_enabled(True, 0)
         self.hunt = Hunt()
         self._miss_until = 0
+        self._comfort_started: int | None = None
         self.now = QElapsedTimer()
         self.now.start()
         self.pose = self.game.advance(0)
@@ -82,7 +84,9 @@ class Stage(QWidget):
                 self.game.motion.place_at_rest(x, now)
                 self.carry = None
                 self._carry_entry = None
-        eligible = (self.workspace_view.interactive and not self.workspace_sleeping
+        if self._comfort_started is not None and now - self._comfort_started >= CLIPS["miss_comfort"].length:
+            self._clear_miss()
+        eligible = (self._comfort_started is None and self.workspace_view.interactive and not self.workspace_sleeping
                     and self.carry is None and self.press is None
                     and self.walk_press is None and self.item_press is None
                     and self.note_press is None and not self.background_press)
@@ -187,7 +191,7 @@ class Stage(QWidget):
             self._peek_side = 0
             self.note_cue = self.toy_cue = self.trail_cue = self.closing_note = None
             self._pet_started = None
-            self._miss_until = 0
+            self._clear_miss()
             if candidate is not None and candidate != self.game.desk:
                 self.game.workspace_candidate(now)
             # Game.move_workspace applies departure only after the stable
@@ -316,6 +320,10 @@ class Stage(QWidget):
         now = self.now.elapsed() if now is None else now
         reaction = ((self.workspace_reaction, now - self._reaction_start)
                     if self.workspace_reaction is not None else None)
+        if reaction is None and self._comfort_started is not None:
+            elapsed = now - self._comfort_started
+            if 0 <= elapsed < CLIPS["miss_comfort"].length:
+                reaction = ("miss_comfort", elapsed)
         if reaction is None and self.note_cue is not None and self.game.ready:
             tag, started, duration = self.note_cue
             if now - started < duration:
@@ -396,13 +404,21 @@ class Stage(QWidget):
 
     def set_quiet(self, quiet: bool):
         if quiet:
+            self._clear_miss()
             self.hunt.clear(self.game, self.now.elapsed())
             self.walk_press = self.walk_pointer = None
             self.note_cue = self.note_press = self.trail_cue = self.closing_note = None
         self.game.set_quiet(quiet, self.now.elapsed())
         self.fresh()
 
+    def _clear_miss(self):
+        self._miss_until = 0
+        self._comfort_started = None
+        if self.status == self.MISS_COMFORT_STATUS:
+            self.status = ""
+
     def _cancel_press(self):
+        self._clear_miss()
         self.hunt.clear(self.game, self.now.elapsed())
         self.press = None
         self.walk_press = self.walk_pointer = None
@@ -463,7 +479,8 @@ class Stage(QWidget):
             return super().mousePressEvent(event)
         self.hunt.clear(self.game, self.now.elapsed())
         self.fresh()
-        if self.carry or self.hunt.leap is not None or not self.workspace_view.interactive:
+        if (self.carry or self.hunt.leap is not None or self._comfort_started is not None
+                or not self.workspace_view.interactive):
             event.accept()
             return
         pos = event.position().toPoint()
@@ -608,15 +625,22 @@ class Stage(QWidget):
             gesture = self.press.release(pos.x(), pos.y(), now)
             self.press = None
             if gesture is Gesture.DRAG and self.carry:
+                self._clear_miss()
                 self.carry.drop(now)
             elif gesture is Gesture.HOLD:
+                self._clear_miss()
                 self.status = "Пампи довольно щурится."
                 self._pet_started = now
             elif self._on_pet(pos):
-                self.status = ("Пампи: «Это была разминка»." if now < self._miss_until
-                               else "Пампи заметила прикосновение.")
+                if (now < self._miss_until and self._on_head(pos) and self.pose.action == "sitting"
+                        and self.pose.jump.phase is JumpPhase.SITTING and not self.game.jump.quiet):
+                    self.status = self.MISS_COMFORT_STATUS
+                    self._comfort_started = now
+                    self._pet_started = None
+                else:
+                    self.status = "Пампи заметила прикосновение."
+                    self._pet_started = now
                 self._miss_until = 0
-                self._pet_started = now
             event.accept()
             self.fresh()
             return
@@ -628,6 +652,7 @@ class Stage(QWidget):
             event.accept()
             return
         self.status = ""
+        self._clear_miss()
         self.note_cue = self.trail_cue = self.closing_note = None
         self.game.walk_to(pos.x(), now)
         self.fresh()
