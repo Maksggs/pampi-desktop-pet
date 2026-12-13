@@ -13,9 +13,14 @@ export class WorkspaceState {
     }
 
     snapshot(manager, overview) {
-        const spaces = manager.get_workspaces();
+        // get_workspaces() is not exported to GJS by Mutter. Use the
+        // introspected count/index API present in the supported GNOME 46.
+        const count = manager.get_n_workspaces();
+        if (!Number.isInteger(count) || count < 1 || count > 64)
+            return "";
+        const spaces = Array.from({length: count}, (_, i) => manager.get_workspace_by_index(i));
         const active = manager.get_active_workspace();
-        if (!active || !spaces.includes(active) || spaces.length > 64)
+        if (!active || spaces.some(space => !space) || !spaces.includes(active))
             return "";
         return JSON.stringify({schema: 1, epoch: this.epoch, active: this.id(active),
             overview: Boolean(overview), workspaces: spaces.map(space => this.id(space))});

@@ -17,7 +17,7 @@ const state = new WorkspaceState(epoch);
 let active = 0;
 const fixture = {
     GetSnapshot() {
-        return state.snapshot({get_workspaces: () => spaces, get_active_workspace: () => spaces[active]}, false);
+        return state.snapshot({get_n_workspaces: () => spaces.length, get_workspace_by_index: index => spaces[index], get_active_workspace: () => spaces[active]}, false);
     },
     SetDesk(index) {
         if (index >= 0 && index < spaces.length) active = index;
