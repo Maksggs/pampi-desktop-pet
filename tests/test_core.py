@@ -125,7 +125,7 @@ class PetTests(unittest.TestCase):
         pet = Pet()
         pet.handle(Event.ASK_FOR_PETS, 10)
         pose = pet.handle(Event.TYPING_START, 100)
-        self.assertEqual((pose.clip, pose.frame), ("beg_yields_to_typing", 1))
+        self.assertEqual((pose.clip, pose.frame), ("idle", 0))
         pet.handle(Event.TYPING_STOP, 250)
         self.assertEqual(pet.handle(Event.ASK_FOR_PETS, 500).clip, "idle")
         self.assertEqual(pet.handle(Event.ASK_FOR_PETS, 8010).clip, "pet_me")

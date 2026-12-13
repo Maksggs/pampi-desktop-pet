@@ -125,6 +125,25 @@ class Pet:
         early = CLIPS["pet_me"].frame(now - self.started) < 3
         self._play(clip, now - (CLIPS[clip].frames[0] if early else 0))
 
+    def _beg_hover_frame(self, now: int) -> int | None:
+        if self.hover_started is not None:
+            elapsed = now - self.hover_started
+            if 0 <= elapsed < CLIPS["beg_hover"].length:
+                return CLIPS["beg_hover"].frame(elapsed)
+        return None
+
+    def _yield_beg(self, now: int) -> None:
+        """Relax from the expression already on screen."""
+        hover = self._beg_hover_frame(now)
+        frame = CLIPS["pet_me"].frame(now - self.started)
+        if hover is None and frame < 2:
+            self._play("idle", now)  # She hasn't changed expression yet.
+            return
+        clip = "beg_yields_to_typing"
+        half = hover == 1 if hover is not None else frame == 2
+        offset = CLIPS[clip].frames[0] if half else 0
+        self._play(clip, now - offset)
+
     def _advance(self, now: int) -> None:
         if now < self.now:
             raise ValueError("monotonic clock moved backwards")
@@ -136,6 +155,9 @@ class Pet:
             nxt = CLIPS[self.clip].next_clip
             if nxt is None:
                 break
+            if self.clip == "pet_me":
+                self._yield_beg(stop)
+                continue
             if nxt in ("sleep", "sleep_tucked") and self.pending_wake:
                 self.pending_wake = False
                 nxt = "wake_short_tucked" if nxt == "sleep_tucked" else "wake_short"
@@ -152,10 +174,10 @@ class Pet:
 
     def pose(self, now: int) -> Pose:
         self._advance(now)
-        if self.clip == "pet_me" and self.hover_started is not None:
-            elapsed = now - self.hover_started
-            if elapsed < CLIPS["beg_hover"].length:
-                return Pose("beg_hover", CLIPS["beg_hover"].frame(elapsed), self.visible)
+        if self.clip == "pet_me":
+            hover = self._beg_hover_frame(now)
+            if hover is not None:
+                return Pose("beg_hover", hover, self.visible)
         return Pose(self.clip, CLIPS[self.clip].frame(now - self.started), self.visible)
 
     def handle(self, event: Event, now: int) -> Pose:
@@ -172,7 +194,7 @@ class Pet:
             self.typing = True
             self.last_contact = now
             if self.clip == "pet_me":
-                self._leave_beg("beg_yields_to_typing", now)
+                self._yield_beg(now)
             elif self.clip == "doze_sitting":
                 self._play("wake_early", now)
             elif self.clip == "pet_hold":

@@ -104,6 +104,12 @@ class SourceSpriteTests(unittest.TestCase):
                 desired = "sleep_tucked" if name.endswith("_curled") else "sleep"
                 self.assertIs(clip[-1], current.clips[desired][0])
 
+        withdrawal = bank.clips["beg_yields_to_typing"]
+        hover = bank.clips["beg_hover"]
+        self.assertIs(withdrawal[0], hover[0])
+        self.assertIs(withdrawal[1], hover[1])
+        self.assertIs(withdrawal[-1], bank.reference)
+
         short_wake = bank.clips["wake_short"]
         for name in ("stretch_tucked", "wake_short_tucked"):
             self.assertIs(bank.clips[name][0], bank.clips["sleep_tucked"][0])

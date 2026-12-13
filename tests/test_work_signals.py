@@ -94,6 +94,38 @@ class WorkSceneTests(unittest.TestCase):
         self.assertEqual(s.command(Event.WAKE, 1150).clip, "wake_short")
         self.assertEqual(s.advance(1750).clip, "idle")
 
+    def test_request_yields_from_current_expression_and_checks_latest_source(self):
+        for source in (Source.BROWSER, Source.EDITOR):
+            with self.subTest(source=source):
+                from pampi.work_signals import WorkScene
+
+                work = WorkScene()
+                work.configure(source, True, 0)
+                work.command(Event.ASK_FOR_PETS, 0)
+                work.command(Event.HOVER_HEAD, 700)
+                hover = work.advance(820)
+                self.assertEqual((hover.clip, hover.frame), ("beg_hover", 1))
+                pose = work.signal(source, ACTIVE, 820)
+                self.assertEqual((pose.clip, pose.frame), ("beg_yields_to_typing", 1))
+                self.assertEqual(work.advance(1179).clip, "beg_yields_to_typing")
+                expected = "coding" if source is Source.EDITOR else "browser_input"
+                self.assertEqual(work.advance(1180).clip, expected)
+
+                work = WorkScene()
+                work.configure(source, True, 0)
+                work.command(Event.ASK_FOR_PETS, 0)
+                self.assertEqual(work.signal(source, ACTIVE, 500).frame, 0)
+                work.signal(source, BLUR, 600)
+                self.assertEqual(work.advance(980).clip, "idle")
+
+    def test_request_timeout_respects_hover_without_extending_deadline(self):
+        self.s.command(Event.ASK_FOR_PETS, 0)
+        self.s.command(Event.HOVER_HEAD, 4550)
+        self.assertEqual(self.s.advance(4699).frame, 1)
+        pose = self.s.advance(4700)
+        self.assertEqual((pose.clip, pose.frame), ("beg_yields_to_typing", 1))
+        self.assertEqual(self.s.advance(5060).clip, "idle")
+
     def test_pet_reaction_does_not_resume_coding_without_activity(self):
         s = self.s
         s.signal(Source.EDITOR, ACTIVE, 10)
