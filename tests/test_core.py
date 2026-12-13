@@ -44,6 +44,25 @@ class PetTests(unittest.TestCase):
             self.assertEqual(pet.pose(at + duration - 1).frame, 2)
             self.assertEqual(pet.pose(at + duration).clip, "idle")
 
+    def test_touch_during_settling_does_not_restart_or_wake(self):
+        for at, expected in ((149, "settling_pet_half"), (150, "settling_pet_closed"),
+                             (300, "settling_pet"), (749, "settling_pet_curled")):
+            with self.subTest(at=at):
+                pet = Pet()
+                pet.handle(Event.SLEEP, 0)
+                self.assertEqual(pet.handle(Event.PET_HEAD, at).clip, expected)
+                self.assertEqual(pet.handle(Event.PET_HEAD, at + 130).frame, 1)
+                self.assertEqual(pet.handle(Event.TYPING_START, at + 200).clip, expected)
+                self.assertEqual(pet.pose(at + 480).clip,
+                                 "sleep_tucked" if expected.endswith("_curled") else "sleep")
+
+    def test_pending_explicit_wake_takes_precedence_over_touch(self):
+        pet = Pet()
+        pet.handle(Event.SLEEP, 0)
+        pet.handle(Event.WAKE, 470)
+        self.assertEqual(pet.handle(Event.PET_HEAD, 500).clip, "fall_asleep")
+        self.assertEqual(pet.pose(900).clip, "wake_short")
+
     def test_wake_waits_for_ground_pose(self):
         pet = Pet()
         pet.handle(Event.SLEEP, 0)

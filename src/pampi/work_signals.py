@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from enum import Enum
 import json
 
-from .core import CLIPS, Event, Pet
+from .core import SETTLING_REACTIONS, CLIPS, Event, Pet
 
 
 class Source(str, Enum):
@@ -132,7 +132,7 @@ class WorkScene:
         if change is not None:
             self.browser_pending = (change.current is Source.BROWSER and self.pet.visible
                                     and self.pet.clip not in ("sleep", "sleep_tucked", "fall_asleep",
-                                                              "settling_pet", "rest_no_petting"))
+                                                              "rest_no_petting", *SETTLING_REACTIONS))
 
     def configure(self, source: Source, enabled: bool, now: int) -> WorkPose:
         self._apply(self.router.configure(source, enabled, now), now)

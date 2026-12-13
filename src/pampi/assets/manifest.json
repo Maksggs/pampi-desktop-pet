@@ -73,6 +73,24 @@
       "sleep_lower.png",
       "sleep_curl.png"
     ],
+    "settling_pet_half": [
+      "blink_half.png",
+      "wake_one_eye.png",
+      "sleep_lower.png",
+      "sleep_curl.png"
+    ],
+    "settling_pet_closed": [
+      "blink_closed.png",
+      "wake_one_eye.png",
+      "sleep_lower.png",
+      "sleep_curl.png"
+    ],
+    "settling_pet_curled": [
+      "sleep_curl.png",
+      "sleep_curl.png",
+      "sleep_tucked.png",
+      "sleep_tucked.png"
+    ],
     "rest_no_petting": [
       "sleep_curl.png",
       "sleep_curl.png",

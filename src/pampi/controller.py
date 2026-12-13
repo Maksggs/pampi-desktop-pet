@@ -270,8 +270,10 @@ class Controller(QObject):
         frame = self.bank.image_for(pose.clip, pose.frame)
         asleep = pose.clip in ("sleep", "sleep_tucked")
         breath = (0, 1, 2, 1)[pose.frame] if asleep else 0
-        low_head = asleep or pose.clip == "rest_no_petting" or (
-            pose.clip == "fall_asleep" and pose.frame >= 2)
+        low_head = (asleep or pose.clip in ("rest_no_petting", "settling_pet_curled")
+                    or (pose.clip == "fall_asleep" and pose.frame >= 2)
+                    or (pose.clip == "settling_pet" and pose.frame != 1)
+                    or (pose.clip in ("settling_pet_half", "settling_pet_closed") and pose.frame >= 2))
         key = frame.cacheKey(), self.window.width(), breath, low_head
         if key != self.frame_key:
             self.window.set_sprite(frame, vertical_inset=breath, low_head=low_head)

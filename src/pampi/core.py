@@ -40,6 +40,10 @@ class Clip:
         raise AssertionError("invalid clip timing")
 
 
+SETTLING_REACTIONS: Final = ("settling_pet_half", "settling_pet_closed", "settling_pet",
+                             "settling_pet", "settling_pet_curled", "settling_pet_curled")
+
+
 CLIPS: Final = {
     "idle": Clip((200,) * 6, True, None),
     "blink": Clip((70,) * 3),
@@ -60,6 +64,9 @@ CLIPS: Final = {
     "beg_yields_to_typing": Clip((120,) * 4),
     "rest_no_petting": Clip((120, 120, 250, 120, 120, 120, 120), next_clip="sleep_tucked"),
     "settling_pet": Clip((120,) * 4, next_clip="sleep"),
+    "settling_pet_half": Clip((120,) * 4, next_clip="sleep"),
+    "settling_pet_closed": Clip((120,) * 4, next_clip="sleep"),
+    "settling_pet_curled": Clip((120,) * 4, next_clip="sleep_tucked"),
     "idle_pet_head": Clip((110,) * 5),
     "idle_touch_tail": Clip((100,) * 4),
     "beg_hover": Clip((100,) * 3),
@@ -189,7 +196,7 @@ class Pet:
                 eyelids = CLIPS[self.clip].frame(now - self.started)
                 offset = 0 if eyelids == 1 else CLIPS["wake_before_lie"].frames[0]
                 self._play("wake_before_lie", now - offset)
-            elif self.clip in ("fall_asleep", "rest_no_petting", "settling_pet"):
+            elif self.clip in ("fall_asleep", "rest_no_petting", *SETTLING_REACTIONS):
                 self.pending_wake = True
             elif self.clip in ("sleep", "sleep_tucked"):
                 elapsed = now - self.sleep_started if self.sleep_started is not None else 0
@@ -217,8 +224,9 @@ class Pet:
                     self._play("pet_hold", now)
                 else:
                     self._leave_beg("pet_me_happy", now)
-            elif head and self.clip == "fall_asleep":
-                self._play("settling_pet", now)
+            elif head and self.clip == "fall_asleep" and not self.pending_wake:
+                phase = CLIPS["fall_asleep"].frame(now - self.started)
+                self._play(SETTLING_REACTIONS[phase], now)
             elif head and self.clip in ("sleep", "sleep_tucked"):
                 if now >= self.rest_lock_until:
                     self.rest_lock_until = now + 10_000

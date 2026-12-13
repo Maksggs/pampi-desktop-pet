@@ -94,6 +94,16 @@ class SourceSpriteTests(unittest.TestCase):
     def test_long_stretch_uses_distinct_grounded_poses(self):
         bank = SpriteBank.load()
         frames = bank.clips["stretch"]
+        from pampi.core import SETTLING_REACTIONS
+
+        for drafts in (False, True):
+            current = SpriteBank.load(drafts=drafts)
+            for phase, name in enumerate(SETTLING_REACTIONS):
+                clip = current.clips[name]
+                self.assertIs(clip[0], current.clips["fall_asleep"][phase])
+                desired = "sleep_tucked" if name.endswith("_curled") else "sleep"
+                self.assertIs(clip[-1], current.clips[desired][0])
+
         short_wake = bank.clips["wake_short"]
         for drafts in (False, True):
             current = SpriteBank.load(drafts=drafts)
