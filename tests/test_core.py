@@ -34,6 +34,16 @@ class PetTests(unittest.TestCase):
         self.assertEqual(pet.handle(Event.PET_HEAD, 2000).clip, "sleep_tucked")
         self.assertEqual(pet.handle(Event.PET_HEAD, 10950).clip, "rest_no_petting")
 
+    def test_wake_before_body_lowers_uses_current_eyelid_phase(self):
+        for at, first, duration in ((149, 1, 200), (150, 0, 300), (299, 0, 300)):
+            pet = Pet()
+            pet.handle(Event.SLEEP, 0)
+            pose = pet.handle(Event.WAKE, at)
+            self.assertEqual((pose.clip, pose.frame), ("wake_before_lie", first))
+            self.assertEqual(pet.handle(Event.WAKE, at + 100).frame, first + 1)
+            self.assertEqual(pet.pose(at + duration - 1).frame, 2)
+            self.assertEqual(pet.pose(at + duration).clip, "idle")
+
     def test_wake_waits_for_ground_pose(self):
         pet = Pet()
         pet.handle(Event.SLEEP, 0)

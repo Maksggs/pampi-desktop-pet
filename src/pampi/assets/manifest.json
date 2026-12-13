@@ -52,6 +52,11 @@
       "blink_half.png",
       "idle.png"
     ],
+    "wake_before_lie": [
+      "blink_closed.png",
+      "blink_half.png",
+      "idle.png"
+    ],
     "stretch": [
       "sleep_curl.png",
       "stretch_1.png",

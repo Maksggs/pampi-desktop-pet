@@ -54,6 +54,7 @@ CLIPS: Final = {
     "stretch": Clip((120, 120, 120, 120, 150, 120, 120, 120)),
     "wake_short": Clip((110,) * 4),
     "wake_early": Clip((100,) * 3),
+    "wake_before_lie": Clip((100,) * 3),
     "pet_me": Clip((100,) * 7 + (4000,), next_clip="beg_yields_to_typing"),
     "pet_me_happy": Clip((110,) * 5),
     "beg_yields_to_typing": Clip((120,) * 4),
@@ -103,7 +104,7 @@ class Pet:
         if clip in ("sleep", "sleep_tucked"):
             if self.sleep_started is None:
                 self.sleep_started = now
-        elif clip in ("idle", "stretch", "wake_short", "wake_early"):
+        elif clip in ("idle", "stretch", "wake_short", "wake_early", "wake_before_lie"):
             self.sleep_started = None
         if clip == "idle":
             self.next_blink = max(self.next_blink, now + 1_000)
@@ -183,7 +184,11 @@ class Pet:
             if self.clip == "doze_sitting":
                 self._play("wake_early", now)
             elif self.clip == "fall_asleep" and CLIPS[self.clip].frame(now - self.started) < 2:
-                self._play("wake_early", now)
+                # The body hasn't lowered yet. Reopen from the exact visible
+                # eyelid pose instead of flashing a frame from another clip.
+                eyelids = CLIPS[self.clip].frame(now - self.started)
+                offset = 0 if eyelids == 1 else CLIPS["wake_before_lie"].frames[0]
+                self._play("wake_before_lie", now - offset)
             elif self.clip in ("fall_asleep", "rest_no_petting", "settling_pet"):
                 self.pending_wake = True
             elif self.clip in ("sleep", "sleep_tucked"):

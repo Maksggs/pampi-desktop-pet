@@ -95,6 +95,11 @@ class SourceSpriteTests(unittest.TestCase):
         bank = SpriteBank.load()
         frames = bank.clips["stretch"]
         short_wake = bank.clips["wake_short"]
+        for drafts in (False, True):
+            current = SpriteBank.load(drafts=drafts)
+            direct, settling = current.clips["wake_before_lie"], current.clips["fall_asleep"]
+            self.assertEqual(direct[:2], (settling[1], settling[0]))
+            self.assertIs(direct[-1], current.reference)
         self.assertEqual(len(frames), 8)
         self.assertTrue(all(frames[i] != frames[i + 1] for i in range(7)))
         self.assertTrue(all(frame not in short_wake for frame in frames[1:-1]))
