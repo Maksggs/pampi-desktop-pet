@@ -40,11 +40,11 @@ class PreviewTests(unittest.TestCase):
         app = QApplication.instance() or QApplication([])
         window = Preview(SpriteBank.load())
         self.addCleanup(window.close)
-        window.show()
-        app.processEvents()
         stage = window.stage
         ticks = [20]
         stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        window.show()
+        app.processEvents()
         pid = stage.game.toy(stage.pose.motion.ground_x, ticks[0])
         stage.fresh()
         original = next(item for item in stage.pose.items if item.kind is Kind.TOY)
@@ -115,11 +115,11 @@ class PreviewTests(unittest.TestCase):
         app = QApplication.instance() or QApplication([])
         window = Preview(SpriteBank.load())
         self.addCleanup(window.close)
-        window.show()
-        app.processEvents()
         stage = window.stage
         ticks = [20]
         stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        window.show()
+        app.processEvents()
         start = next(QPoint(x, y) for y in range(75, 135) for x in range(100, 145)
                      if stage._on_pet(QPoint(x, y)))
         QTest.mousePress(stage, Qt.MouseButton.LeftButton, pos=start)
@@ -160,11 +160,11 @@ class PreviewTests(unittest.TestCase):
         app = QApplication.instance() or QApplication([])
         window = Preview(SpriteBank.load(), simulate_workspaces=True)
         self.addCleanup(window.close)
-        window.show()
-        app.processEvents()
         stage = window.stage
         ticks = [20]
         stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        window.show()
+        app.processEvents()
         note = stage.game.note(ticks[0])
         ticks[0] = 90
         stage.simulate_desk("B")
@@ -195,11 +195,11 @@ class PreviewTests(unittest.TestCase):
         app = QApplication.instance() or QApplication([])
         window = Preview(SpriteBank.load(), simulate_workspaces=True)
         self.addCleanup(window.close)
-        window.show()
-        app.processEvents()
         stage = window.stage
         ticks = [20]
         stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        window.show()
+        app.processEvents()
         pid = stage.game.deliver_note(20)
         ticks[0] = 60
         stage.simulate_overview(True)
@@ -228,11 +228,11 @@ class PreviewTests(unittest.TestCase):
         app = QApplication.instance() or QApplication([])
         window = Preview(SpriteBank.load(), simulate_workspaces=True)
         self.addCleanup(window.close)
-        window.show()
-        app.processEvents()
         stage = window.stage
         ticks = [20]
         stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        window.show()
+        app.processEvents()
         start = next(QPoint(x, y) for y in range(75, 135) for x in range(100, 145)
                      if stage._on_pet(QPoint(x, y)))
         QTest.mousePress(stage, Qt.MouseButton.LeftButton, pos=start)
@@ -280,11 +280,11 @@ class PreviewTests(unittest.TestCase):
         bank = SpriteBank.load()
         window = Preview(bank)
         self.addCleanup(window.close)
-        window.show()
-        app.processEvents()
         stage = window.stage
         ticks = [20]
         stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        window.show()
+        app.processEvents()
         start = next(QPoint(x, y) for y in range(75, 135) for x in range(100, 145)
                      if stage._on_pet(QPoint(x, y)))
         before = stage.grab().toImage()
@@ -304,11 +304,11 @@ class PreviewTests(unittest.TestCase):
         app = QApplication.instance() or QApplication([])
         window = Preview(SpriteBank.load())
         self.addCleanup(window.close)
-        window.show()
-        app.processEvents()
         stage = window.stage
         ticks = [10]
         stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        window.show()
+        app.processEvents()
         option = next(btn for btn in window.findChildren(QCheckBox) if btn.text() == "Охота в сцене")
         def local_move(x, y):
             point = QPoint(x, y)
@@ -342,11 +342,11 @@ class PreviewTests(unittest.TestCase):
         app = QApplication.instance() or QApplication([])
         window = Preview(SpriteBank.load())
         self.addCleanup(window.close)
-        window.show()
-        app.processEvents()
         stage = window.stage
         ticks = [0]
         stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        window.show()
+        app.processEvents()
         stage.game.walk_to(300, 0)
         ticks[0] = 460
         stage.fresh()
@@ -384,11 +384,11 @@ class PreviewTests(unittest.TestCase):
         app = QApplication.instance() or QApplication([])
         window = Preview(SpriteBank.load())
         self.addCleanup(window.close)
-        window.show()
-        app.processEvents()
         stage = window.stage
         ticks = [0]
         stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        window.show()
+        app.processEvents()
         stage.game.walk_to(300, 0)
         ticks[0] = 450
         stage.fresh()
@@ -421,11 +421,11 @@ class PreviewTests(unittest.TestCase):
         app = QApplication.instance() or QApplication([])
         window = Preview(SpriteBank.load())
         self.addCleanup(window.close)
-        window.show()
-        app.processEvents()
         stage = window.stage
         ticks = [10]
         stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        window.show()
+        app.processEvents()
         QTest.mouseClick(stage, Qt.MouseButton.LeftButton, pos=QPoint(400, 130))
         self.assertIs(stage.pose.motion.phase, Phase.RISING)
         self.assertFalse(stage.pose.motion.fast)
@@ -439,11 +439,11 @@ class PreviewTests(unittest.TestCase):
         app = QApplication.instance() or QApplication([])
         window = Preview(SpriteBank.load())
         self.addCleanup(window.close)
-        window.show()
-        app.processEvents()
         stage = window.stage
         ticks = [100]
         stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        window.show()
+        app.processEvents()
         pid = stage.game.note(0, carry_for=1000)
         stage.fresh()
         start = next(QPoint(x, y) for y in range(75, 135) for x in range(100, 145)
@@ -485,11 +485,11 @@ class PreviewTests(unittest.TestCase):
         app = QApplication.instance() or QApplication([])
         window = Preview(SpriteBank.load(), simulate_workspaces=True)
         self.addCleanup(window.close)
-        window.show()
-        app.processEvents()
         stage = window.stage
         ticks = [20]
         stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        window.show()
+        app.processEvents()
         window._peek(True)
         stage.game.motion.place_at_rest(stage.game.motion.lo + 8, 20)
         stage.fresh()
@@ -582,11 +582,11 @@ class PreviewTests(unittest.TestCase):
         app = QApplication.instance() or QApplication([])
         window = Preview(SpriteBank.load(), simulate_workspaces=True)
         self.addCleanup(window.close)
-        window.show()
-        app.processEvents()
         stage = window.stage
         ticks = [20]
         stage.now = type("Clock", (), {"elapsed": lambda self: ticks[0]})()
+        window.show()
+        app.processEvents()
         self.assertTrue(stage.simulate_pin(True))
         window._sleep(True)
         stage.simulate_desk("B")
