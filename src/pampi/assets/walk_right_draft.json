@@ -1,0 +1,124 @@
+{
+  "schema": 1,
+  "clips": [
+    {
+      "tag": "walk",
+      "facing": "right",
+      "loop": true,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            256,
+            256
+          ],
+          "duration_ms": 100,
+          "anchor": [
+            151,
+            247
+          ],
+          "support": "left_paw"
+        },
+        {
+          "rect": [
+            256,
+            0,
+            256,
+            256
+          ],
+          "duration_ms": 100,
+          "anchor": [
+            151,
+            247
+          ],
+          "support": "left_paw"
+        },
+        {
+          "rect": [
+            512,
+            0,
+            256,
+            256
+          ],
+          "duration_ms": 100,
+          "anchor": [
+            151,
+            247
+          ],
+          "support": "left_paw"
+        },
+        {
+          "rect": [
+            768,
+            0,
+            256,
+            256
+          ],
+          "duration_ms": 100,
+          "anchor": [
+            151,
+            247
+          ],
+          "support": "left_paw"
+        },
+        {
+          "rect": [
+            0,
+            256,
+            256,
+            256
+          ],
+          "duration_ms": 100,
+          "anchor": [
+            151,
+            245
+          ],
+          "support": "right_paw"
+        },
+        {
+          "rect": [
+            256,
+            256,
+            256,
+            256
+          ],
+          "duration_ms": 100,
+          "anchor": [
+            151,
+            247
+          ],
+          "support": "right_paw"
+        },
+        {
+          "rect": [
+            512,
+            256,
+            256,
+            256
+          ],
+          "duration_ms": 100,
+          "anchor": [
+            151,
+            247
+          ],
+          "support": "right_paw"
+        },
+        {
+          "rect": [
+            768,
+            256,
+            256,
+            256
+          ],
+          "duration_ms": 100,
+          "anchor": [
+            151,
+            247
+          ],
+          "support": "right_paw"
+        }
+      ]
+    }
+  ]
+}

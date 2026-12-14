@@ -1,0 +1,131 @@
+{
+  "schema": 1,
+  "clips": [
+    {
+      "tag": "stand_up",
+      "facing": "right",
+      "loop": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            256,
+            256
+          ],
+          "duration_ms": 100,
+          "anchor": [
+            128,
+            246
+          ],
+          "support": "sit"
+        },
+        {
+          "rect": [
+            256,
+            0,
+            256,
+            256
+          ],
+          "duration_ms": 100,
+          "anchor": [
+            119,
+            247
+          ],
+          "support": "left_paw"
+        },
+        {
+          "rect": [
+            512,
+            0,
+            256,
+            256
+          ],
+          "duration_ms": 100,
+          "anchor": [
+            142,
+            247
+          ],
+          "support": "left_paw"
+        },
+        {
+          "rect": [
+            768,
+            0,
+            256,
+            256
+          ],
+          "duration_ms": 100,
+          "anchor": [
+            145,
+            247
+          ],
+          "support": "left_paw"
+        }
+      ]
+    },
+    {
+      "tag": "stop_and_sit",
+      "facing": "right",
+      "loop": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            256,
+            256,
+            256
+          ],
+          "duration_ms": 110,
+          "anchor": [
+            149,
+            247
+          ],
+          "support": "right_paw"
+        },
+        {
+          "rect": [
+            256,
+            256,
+            256,
+            256
+          ],
+          "duration_ms": 110,
+          "anchor": [
+            154,
+            247
+          ],
+          "support": "right_paw"
+        },
+        {
+          "rect": [
+            512,
+            256,
+            256,
+            256
+          ],
+          "duration_ms": 110,
+          "anchor": [
+            125,
+            247
+          ],
+          "support": "sit"
+        },
+        {
+          "rect": [
+            768,
+            256,
+            256,
+            256
+          ],
+          "duration_ms": 110,
+          "anchor": [
+            128,
+            246
+          ],
+          "support": "sit"
+        }
+      ]
+    }
+  ]
+}

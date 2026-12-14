@@ -1,0 +1,202 @@
+{
+  "schema": 1,
+  "reference": "idle.png",
+  "clips": {
+    "blink": [
+      "blink_half.png",
+      "blink_closed.png",
+      "blink_half.png"
+    ],
+    "idle_pet_head": [
+      "blink_half.png",
+      "pet_happy.png",
+      "pet_happy.png",
+      "pet_happy.png",
+      "idle.png"
+    ],
+    "doze_sitting": [
+      "idle.png",
+      "blink_half.png",
+      "blink_closed.png",
+      "blink_half.png",
+      "blink_half.png"
+    ],
+    "fall_asleep": [
+      "blink_half.png",
+      "blink_closed.png",
+      "sleep_lower.png",
+      "sleep_lower.png",
+      "sleep_curl.png",
+      "sleep_curl.png"
+    ],
+    "sleep": [
+      "sleep_curl.png",
+      "sleep_curl.png",
+      "sleep_curl.png",
+      "sleep_curl.png"
+    ],
+    "sleep_tucked": [
+      "sleep_tucked.png",
+      "sleep_tucked.png",
+      "sleep_tucked.png",
+      "sleep_tucked.png"
+    ],
+    "wake_short": [
+      "sleep_curl.png",
+      "sleep_lower.png",
+      "wake_one_eye.png",
+      "idle.png"
+    ],
+    "wake_short_tucked": [
+      "sleep_tucked.png",
+      "sleep_lower.png",
+      "wake_one_eye.png",
+      "idle.png"
+    ],
+    "stretch_tucked": [
+      "sleep_tucked.png",
+      "stretch_1.png",
+      "stretch_2.png",
+      "stretch_3.png",
+      "stretch_4.png",
+      "stretch_5.png",
+      "stretch_6.png",
+      "idle.png"
+    ],
+    "wake_early": [
+      "blink_half.png",
+      "blink_half.png",
+      "idle.png"
+    ],
+    "wake_before_lie": [
+      "blink_closed.png",
+      "blink_half.png",
+      "idle.png"
+    ],
+    "stretch": [
+      "sleep_curl.png",
+      "stretch_1.png",
+      "stretch_2.png",
+      "stretch_3.png",
+      "stretch_4.png",
+      "stretch_5.png",
+      "stretch_6.png",
+      "idle.png"
+    ],
+    "settling_pet": [
+      "sleep_lower.png",
+      "wake_one_eye.png",
+      "sleep_lower.png",
+      "sleep_curl.png"
+    ],
+    "settling_pet_half": [
+      "blink_half.png",
+      "wake_one_eye.png",
+      "sleep_lower.png",
+      "sleep_curl.png"
+    ],
+    "settling_pet_closed": [
+      "blink_closed.png",
+      "wake_one_eye.png",
+      "sleep_lower.png",
+      "sleep_curl.png"
+    ],
+    "settling_pet_curled": [
+      "sleep_curl.png",
+      "sleep_curl.png",
+      "sleep_tucked.png",
+      "sleep_tucked.png"
+    ],
+    "rest_no_petting": [
+      "sleep_curl.png",
+      "sleep_curl.png",
+      "sleep_tucked.png",
+      "sleep_tucked.png",
+      "sleep_tucked.png",
+      "sleep_tucked.png",
+      "sleep_tucked.png"
+    ],
+    "pet_hold": [
+      "pet_happy.png",
+      "pet_happy.png"
+    ],
+    "pet_release": [
+      "pet_happy.png",
+      "blink_half.png",
+      "idle.png",
+      "idle.png"
+    ],
+    "pet_me": [
+      "idle.png",
+      "idle.png",
+      "blink_half.png",
+      "beg_eyes.png",
+      "beg_eyes.png",
+      "beg_eyes.png",
+      "beg_eyes.png",
+      "beg_eyes.png"
+    ],
+    "pet_me_happy": [
+      "beg_eyes.png",
+      "blink_half.png",
+      "pet_happy.png",
+      "pet_happy.png",
+      "idle.png"
+    ],
+    "beg_yields_to_typing": [
+      "beg_eyes.png",
+      "blink_half.png",
+      "blink_half.png",
+      "idle.png"
+    ],
+    "coding": [
+      "idle.png",
+      "coding_pose_1.png",
+      "idle.png",
+      "coding_pose_3.png",
+      "idle.png",
+      "coding_pose_5.png"
+    ],
+    "coding_pet": [
+      "idle.png",
+      "blink_half.png",
+      "pet_happy.png",
+      "idle.png"
+    ],
+    "coding_stop": [
+      "coding_pose_6.png",
+      "coding_pose_6.png",
+      "idle.png"
+    ],
+    "browser_input": [
+      "idle.png",
+      "coding_pose_6.png",
+      "browser_perk.png",
+      "browser_perk.png"
+    ],
+    "browser_blur": [
+      "browser_perk.png",
+      "coding_pose_6.png",
+      "idle.png"
+    ],
+    "beg_hover": [
+      "beg_eyes.png",
+      "blink_half.png",
+      "beg_eyes.png"
+    ]
+  },
+  "draft_clips": {
+    "doze_sitting": [
+      "idle.png",
+      "draft_blink_half.png",
+      "draft_blink_closed.png",
+      "wake_one_eye.png",
+      "draft_blink_half.png"
+    ],
+    "wake_early": [
+      "draft_blink_closed.png",
+      "wake_one_eye.png",
+      "idle.png"
+    ]
+  }
+}

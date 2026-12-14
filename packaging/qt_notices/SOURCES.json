@@ -1,0 +1,21 @@
+{
+  "files": {
+    "PySide6-GPL-3.0-only.txt": {
+      "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+      "source": "https://github.com/pyside/pyside-setup/blob/3ae6c97953d563c33ff630f259716b01b81aa531/LICENSES/GPL-3.0-only.txt"
+    },
+    "PySide6-LGPL-3.0-only.txt": {
+      "sha256": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768",
+      "source": "https://github.com/pyside/pyside-setup/blob/3ae6c97953d563c33ff630f259716b01b81aa531/LICENSES/LGPL-3.0-only.txt"
+    },
+    "QtBase-GPL-3.0-only.txt": {
+      "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+      "source": "https://github.com/qt/qtbase/blob/c07c2d5a527a644d36e7853d55132ae38921682f/LICENSES/GPL-3.0-only.txt"
+    },
+    "QtBase-LGPL-3.0-only.txt": {
+      "sha256": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768",
+      "source": "https://github.com/qt/qtbase/blob/c07c2d5a527a644d36e7853d55132ae38921682f/LICENSES/LGPL-3.0-only.txt"
+    }
+  },
+  "version": "6.8.3"
+}

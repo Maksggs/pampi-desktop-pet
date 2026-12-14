@@ -1,0 +1,2 @@
+# Preserve the exact upstream bytes used by the SHA-256 inventory.
+/packaging/qt_notices/*.txt -text
