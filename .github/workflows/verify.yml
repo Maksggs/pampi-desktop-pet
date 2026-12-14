@@ -33,8 +33,12 @@ jobs:
       - name: Prepare isolated X11 smoke environment
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libx11-xcb1 libxcb-cursor0 \
+          # These are Ubuntu packages; don't depend on unrelated vendor repositories.
+          ubuntu_sources=/etc/apt/sources.list.d/ubuntu.sources
+          test -r "$ubuntu_sources"
+          apt_sources=(-o "Dir::Etc::sourcelist=$ubuntu_sources" -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${apt_sources[@]}" -o Acquire::Retries=2 update
+          sudo apt-get "${apt_sources[@]}" -o Acquire::Retries=2 install -y --no-install-recommends libegl1 libgl1 libx11-xcb1 libxcb-cursor0 \
             libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
             libxcb-shape0 libxcb-sync1 libxcb-xfixes0 libxcb-xkb1 libxkbcommon-x11-0 libxtst6 xvfb xauth
       - uses: actions/setup-node@v4
