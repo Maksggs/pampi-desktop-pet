@@ -74,6 +74,15 @@ class CandidateArchiveTests(unittest.TestCase):
             scratch = root / "Unpacked Пампи"
             self.script["create_and_unpack"]("Windows", bundle, "Pampi", root / "windows.zip", scratch)
             self.assertEqual(metadata["bundle_info"](scratch, "Windows"), info)
+            refs = info["qt_license_references"]["files"]
+            self.assertEqual(len(refs), 4)
+            self.assertTrue(all(entry["source"].startswith("https://github.com/") for entry in refs.values()))
+            reference = scratch / "Pampi/_internal/pampi-build/qt-license-reference" / next(iter(refs))
+            original = reference.read_bytes()
+            reference.write_bytes(b"fixture alteration")
+            with self.assertRaisesRegex(ValueError, "Qt reference digest mismatch"):
+                metadata["bundle_info"](scratch, "Windows")
+            reference.write_bytes(original)
             import json
 
             wrong = dict(info, packages_without_included_notice=["invented notice gap"])

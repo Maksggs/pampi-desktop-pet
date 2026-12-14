@@ -147,3 +147,10 @@ python packaging/audit_native_zip.py Pampi-macos-arm64-test.zip > macos-inventor
 только текст PyInstaller; в Windows ZIP есть также текст CPython и по
 одному файлу Qt Commercial от PySide6 Essentials и Shiboken. Это
 список физически вложенных файлов, не вывод об условиях распространения.
+
+Архивы также включают справочные копии LGPLv3 и GPLv3 из точных
+коммитов PySide6/Shiboken и QtBase 6.8.3. Их источники и SHA-256
+записаны в `BUILD_INFO.json`; проверка отклоняет несовпадающий файл.
+Эти тексты не выдаются за документы, найденные в wheel, не выбирают
+лицензию Пампи и не покрывают остальные встроенные библиотеки.
+Для них отдельно сверяется [перечень стороннего кода Qt](https://doc.qt.io/qt-6.8/licenses-used-in-qt.html).

@@ -1,4 +1,5 @@
 """Portable provenance and discovered upstream notices for test bundles."""
+import hashlib
 from importlib.metadata import distribution
 import json
 from pathlib import Path
@@ -50,6 +51,42 @@ def _notice_from_distribution(package, destination):
     return sorted(paths)
 
 
+def _qt_reference_files(root, destination, dependencies):
+    """Keep tag-pinned reference texts separate from notices found in wheels."""
+    source = root / "packaging" / "qt_notices"
+    record = json.loads((source / "SOURCES.json").read_text(encoding="utf-8"))
+    if any(dependencies.get(name) != record["version"]
+           for name in ("PySide6-Essentials", "shiboken6")):
+        raise ValueError("update the pinned Qt license references for the new dependency version")
+    references = destination / "qt-license-reference"
+    references.mkdir()
+    for name, entry in record["files"].items():
+        if not re.fullmatch(r"[A-Za-z0-9._-]+", name):
+            raise ValueError("invalid Qt reference filename")
+        data = (source / name).read_bytes()
+        if hashlib.sha256(data).hexdigest() != entry["sha256"]:
+            raise ValueError(f"Qt reference digest mismatch: {name}")
+        (references / name).write_bytes(data)
+    return record
+
+
+def check_qt_references(record, read_bytes):
+    if (not isinstance(record, dict) or not re.fullmatch(r"\d+\.\d+\.\d+", record.get("version", ""))
+            or not isinstance(record.get("files"), dict) or not record["files"]):
+        raise ValueError("invalid Qt reference inventory")
+    for name, entry in record["files"].items():
+        if (not re.fullmatch(r"[A-Za-z0-9._-]+", name) or not isinstance(entry, dict)
+                or not re.fullmatch(r"[a-f0-9]{64}", entry.get("sha256", ""))
+                or not entry.get("source", "").startswith("https://github.com/")):
+            raise ValueError("invalid Qt reference entry")
+        try:
+            contents = read_bytes(name)
+        except (FileNotFoundError, KeyError) as error:
+            raise ValueError(f"missing Qt reference: {name}") from error
+        if hashlib.sha256(contents).hexdigest() != entry["sha256"]:
+            raise ValueError(f"Qt reference digest mismatch: {name}")
+
+
 def stage_info(root: Path, destination: Path, system: str) -> dict:
     version = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
@@ -82,7 +119,8 @@ def stage_info(root: Path, destination: Path, system: str) -> dict:
     info["included_notices"] = {k: v for k, v in found.items() if v}
     info["package_license_declarations"] = {package: _declared_license(package) for package in DEPENDENCIES}
     info["packages_without_included_notice"] = sorted(package for package, files in found.items() if not files)
-    info["notice_coverage"] = "discovered provider notices only; not a redistribution approval"
+    info["qt_license_references"] = _qt_reference_files(root, destination, info["dependencies"])
+    info["notice_coverage"] = "discovered provider notices and pinned references only; not a redistribution approval"
     (destination / "BUILD_INFO.json").write_text(json.dumps(info, indent=2, sort_keys=True) + "\n",
                                                 encoding="utf-8")
     return info
@@ -116,4 +154,7 @@ def bundle_info(bundle: Path, system: str) -> dict:
         for name in filenames:
             if not re.fullmatch(r"[A-Za-z0-9._-]+", name) or not (metadata / "notices" / name).is_file():
                 raise ValueError("missing or invalid included notice")
+    if "qt_license_references" in data:
+        check_qt_references(data["qt_license_references"],
+                            lambda name: (metadata / "qt-license-reference" / name).read_bytes())
     return data

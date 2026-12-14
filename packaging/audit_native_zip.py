@@ -66,6 +66,11 @@ def audit(path):
                     sha = hashlib.file_digest(stream, "sha256").hexdigest()
                     native.append({"path": member.filename, "format": kind, "sha256": sha,
                                    "bytes": member.file_size})
+        if "qt_license_references" in build:
+            from build_metadata import check_qt_references
+            reference_dir = PurePosixPath(descriptor).parent / "qt-license-reference"
+            check_qt_references(build["qt_license_references"],
+                                lambda name: archive.read((reference_dir / name).as_posix()))
         declared = {name for files in build["included_notices"].values() for name in files}
         if actual != declared:
             raise ValueError("packaged notice files do not match BUILD_INFO")
