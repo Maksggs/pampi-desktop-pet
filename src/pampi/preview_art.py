@@ -80,6 +80,9 @@ class PreviewArt:
         if pose.motion.phase in MOTION:
             tag, count = MOTION[pose.motion.phase]
             return self._indexed(tag, facing, pose.motion.frame, count)
+        if pose.note_place is not None and not sleeping:
+            _, elapsed = pose.note_place
+            return self.seated(self.bank.image_for("note_place", CLIPS["note_place"].frame(elapsed)))
         if reaction:
             tag, elapsed = reaction
             if tag in WORKSPACE_FRAMES:

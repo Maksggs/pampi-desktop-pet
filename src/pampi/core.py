@@ -52,6 +52,7 @@ CLIPS: Final = {
     "toy_offer": Clip((110,) * 4),
     "toy_pickup": Clip((110,) * 3),
     "toy_launch": Clip((80,) * 3),
+    "note_place": Clip((110,) * 4),
     "delivery_dismiss": Clip((130,) * 4),
     "miss_comfort": Clip((110,) * 4),
     "tail_flick": Clip((150,) * 6),

@@ -3,7 +3,7 @@ from PySide6.QtCore import QEvent, QElapsedTimer, QRect, QSignalBlocker, Signal,
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from .animation import FRAME_SIDE, SpriteBank
+from .animation import FRAME_SIDE, NOTE_DIPS, SpriteBank
 from .atlas import Atlas, load_draft_atlas
 from .core import CLIPS
 from .game import Game, PICKUP_CONTACT, PICKUP_LENGTH
@@ -246,6 +246,9 @@ class Stage(QWidget):
         if item.kind is Kind.NOTE and item.status is Status.CARRIED and pet_frame is not None:
             if pet_frame.support in ("left_paw", "right_paw"):
                 mouth = (198, 143) if self.pose.motion.facing == 1 else (61, 150)
+            elif self.pose.note_place is not None and self.pose.note_place[0] == item.id:
+                dip = NOTE_DIPS[CLIPS["note_place"].frame(self.pose.note_place[1])]
+                mouth = (83, 132 + dip)
         box = prop_box(item, pet_box, self.FLOOR, now, mouth=mouth)
         pickup = self.pose.toy_pickup
         if pickup is not None and pickup[0] == item.id and item.status is Status.CARRIED:

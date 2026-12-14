@@ -9,6 +9,7 @@ from .props import Kind, Prop, Props, Status
 
 PICKUP_CONTACT = sum(CLIPS["toy_pickup"].frames[:2])
 PICKUP_LENGTH = CLIPS["toy_pickup"].length
+NOTE_CONTACT = sum(CLIPS["note_place"].frames[:2])
 
 
 @dataclass(frozen=True)
@@ -20,6 +21,7 @@ class GamePose:
     toy_pickup: tuple[int, int] | None = None
     toy_launch: int | None = None
     toy_retarget: bool = False
+    note_place: tuple[int, int] | None = None
 
     @property
     def action(self) -> str:
@@ -66,6 +68,7 @@ class Game:
         self._toy_retarget = False
         self._toy_pickup: tuple[int, int] | None = None
         self._delivery: Delivery | None = None
+        self._note_place: tuple[int, str, int, int] | None = None
         self.waiting_for_lift = False
         self._contacts: list[tuple[int, float]] = []
         self.motion.on_contact = self._record_contact
@@ -107,9 +110,12 @@ class Game:
                 distance = self.motion.x + 43
                 x = distance if distance <= self.motion.hi else max(self.motion.lo, self.motion.x - 43)
                 if not self.props.deliver_note(delivery.pid, delivery.desk, x,
-                                               delay=110 if delivery.requested else 220,
+                                               delay=110 if delivery.requested else NOTE_CONTACT,
                                                requested=delivery.requested):
                     self._cancel_delivery()
+                else:
+                    self._note_place = (delivery.pid, delivery.desk, now,
+                                        now + (110 if delivery.requested else NOTE_CONTACT))
         return self.props.visible_on(self.desk) if self.visible else ()
 
     @property
@@ -126,7 +132,23 @@ class Game:
                   and jump.phase is JumpPhase.SITTING and 0 <= age < CLIPS["toy_launch"].length else None)
         retarget = (self._toy_target is not None and self._toy_retarget
                     and motion.phase is Phase.TURNING and motion.turn_support_frame is not None)
-        return GamePose(motion, jump, items, self.visible, pickup, launch, retarget)
+        note_place = None
+        if self._note_place is not None:
+            pid, desk, started, contact = self._note_place
+            item = self.props.current(pid, desk)
+            if item is not None and item.release_at is not None:
+                contact = item.release_at
+                self._note_place = (pid, desk, started, contact)
+            # An early handoff speeds up the nod, not the recovery after contact.
+            elapsed = (int(NOTE_CONTACT * (now - started) / max(1, contact - started))
+                       if now < contact else NOTE_CONTACT + now - contact)
+            if (not self.ready or desk != self.desk or item is None
+                    or item.status is Status.OPEN or elapsed >= CLIPS["note_place"].length
+                    or motion.phase is not Phase.SITTING or jump.phase is not JumpPhase.SITTING):
+                self._note_place = None
+            else:
+                note_place = (pid, elapsed)
+        return GamePose(motion, jump, items, self.visible, pickup, launch, retarget, note_place)
 
     def advance(self, now: int) -> GamePose:
         self.props.advance(now)
@@ -152,6 +174,7 @@ class Game:
         return pose
 
     def _cancel_delivery(self):
+        self._note_place = None
         if delivery := self._delivery:
             item = self.props.current(delivery.pid, delivery.desk)
             if item is not None and item.status is Status.CARRIED:
@@ -312,8 +335,13 @@ class Game:
                 delivery.requested = True
                 self.motion.stop(now)  # finish the current contact before lowering the letter
                 return True
-        return (pose.action == "carrying"
-                and self.props.request_note_placement(pid, self.desk, delay=110))
+        accepted = (pose.action == "carrying"
+                    and self.props.request_note_placement(pid, self.desk, delay=110))
+        if accepted:
+            item = self.props.current(pid, self.desk)
+            started = self._note_place[2] if self._note_place and self._note_place[0] == pid else now
+            self._note_place = (pid, self.desk, started, item.release_at)
+        return accepted
 
     def toy(self, x: float, now: int) -> int | None:
         pose = self.advance(now)

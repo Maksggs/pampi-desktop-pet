@@ -72,7 +72,7 @@ class Hunt:
                 return pose, "withdrawn" if self.missed else None
             return pose, None
         if (eligible and self.enabled and game.ready and pose.action == "sitting" and self.armed
-                and self.sample is not None and now - self.since >= self.DWELL
+                and pose.note_place is None and self.sample is not None and now - self.since >= self.DWELL
                 and now >= self.cooldown_until):
             x = pose.motion.ground_x
             if self._distance2(self.sample, (x, floor)) <= self.RADIUS ** 2 and game.request_jump(now):

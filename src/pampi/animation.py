@@ -31,6 +31,20 @@ def palette(image: QImage) -> frozenset[int]:
 
 
 CHEST_AREA = (36, 142, 125, 196)
+NOTE_DIPS = (0, 4, 8, 3)
+
+
+def _lower_muzzle(base: QImage, dip: int) -> QImage:
+    """Nod from the seated pose without resampling the palette or moving paws."""
+    source = base.convertToFormat(QImage.Format.Format_ARGB32)
+    image = source.copy()
+    for y in range(10, 162):
+        taper = min(1.0, (162 - y) / 30)
+        displacement = round(taper * dip)
+        if displacement:
+            for x in range(10, 192):
+                image.setPixel(x, y, source.pixel(x, y - displacement))
+    return image
 
 
 def _chest_breath(base: QImage, amplitude: int) -> QImage:
@@ -113,6 +127,7 @@ class SpriteBank:
         happy = stable["idle_pet_head"][1]
         stable["celebrate"] = (reference, half, happy, happy, happy, half, happy, reference)
         stable["trail_click"] = (half, stable["blink"][1], happy, reference)
+        stable["note_place"] = (reference, *(_lower_muzzle(reference, dip) for dip in NOTE_DIPS[1:]))
         stable["delivery_dismiss"] = (half, reference, stable["blink"][1], half)
         shy = _ear_tilt(half.convertToFormat(QImage.Format.Format_ARGB32),
                         left=108, right=183, top=10, base_y=58, shift=-5)

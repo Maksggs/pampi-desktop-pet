@@ -437,10 +437,20 @@ class PreviewTests(unittest.TestCase):
                      if stage._on_pet(QPoint(x, y)))
         QTest.mouseClick(stage, Qt.MouseButton.LeftButton, pos=start)
         self.assertEqual(stage.status, "Пампи кладёт записку.")
+        start_frame, start_box = stage._placed_frame()
+        ticks[0] = 155
+        stage.fresh()
+        dip_frame, dip_box = stage._placed_frame()
+        self.assertNotEqual(start_frame.image, dip_frame.image)
+        self.assertEqual(dip_box.bottom(), start_box.bottom())
+        from pampi.animation import palette
+        self.assertLessEqual(len(palette(dip_frame.image)), 16)
+        self.assertTrue(palette(dip_frame.image) <= palette(stage.art.bank.reference))
         ticks[0] = 210
         stage.fresh()
         item, = stage.pose.items
         self.assertEqual((item.id, item.status.name), (pid, "ON_GROUND"))
+        self.assertEqual(stage.pose.note_place, (pid, 220))
         pos = stage._item_box(item).center()
         QTest.mouseClick(stage, Qt.MouseButton.LeftButton, pos=pos)
         self.assertEqual(stage.status, "Записка: ты сегодня молодец.")

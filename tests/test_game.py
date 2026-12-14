@@ -262,12 +262,17 @@ class GameTests(unittest.TestCase):
         self.assertFalse(g.click_item(pid, 450))
         self.assertIs(g.advance(1200).motion.phase, Phase.SITTING_DOWN)
         self.assertIs(g.props.current(pid, "A").status, Status.CARRIED)
-        g.advance(1640)
+        self.assertEqual(g.advance(1640).note_place, (pid, 0))
         self.assertEqual(g.props.current(pid, "A").release_at, 1860)
-        poses = g.advance(1860).items
+        self.assertEqual(g.advance(1750).note_place, (pid, 110))
+        self.assertIs(g.props.current(pid, "A").status, Status.CARRIED)
+        placed = g.advance(1860)
+        self.assertEqual(placed.note_place, (pid, 220))
+        poses = placed.items
         self.assertIn(pid, [p.id for p in poses])
         self.assertIs(g.props.current(pid, "A").status, Status.ON_GROUND)
         self.assertTrue(g.click_item(pid, 1861))
+        self.assertIsNone(g.advance(1861).note_place)
         self.assertFalse(g.click_item(pid, 1862))
 
     def test_delivery_click_waits_for_support_and_desk_departure_cancels(self):
@@ -282,7 +287,7 @@ class GameTests(unittest.TestCase):
         self.assertIs(contact.motion.phase, Phase.SITTING_DOWN)
         g.advance(1240)
         self.assertEqual(g.props.current(pid, "A").release_at, 1350)
-        g.move_workspace("B", 1300)
-        g.advance(1600)
+        self.assertIsNone(g.move_workspace("B", 1300).note_place)
+        self.assertIsNone(g.advance(1600).note_place)
         self.assertIsNone(g.props.current(pid, "B"))
         self.assertIsNone(g.props.current(pid, "A"))
