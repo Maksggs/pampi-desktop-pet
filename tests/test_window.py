@@ -43,6 +43,30 @@ class WindowTests(unittest.TestCase):
                                              sample.pixelColor(x, y).alpha() >= threshold)
         self.assertTrue(input_region(QImage()).isEmpty())
 
+    def test_transparent_repaint_erases_old_sprite_pixels(self):
+        from PySide6.QtGui import QPainter
+
+        first = QImage(32, 32, QImage.Format.Format_ARGB32)
+        first.fill(Qt.GlobalColor.transparent)
+        first.setPixelColor(5, 6, QColor(53, 117, 204, 255))
+        next_frame = QImage(first.size(), first.format())
+        next_frame.fill(Qt.GlobalColor.transparent)
+        next_frame.setPixelColor(8, 9, QColor(204, 117, 53, 128))
+        target = QImage(first.size(), first.format())
+        target.fill(Qt.GlobalColor.transparent)
+        win = PetWindow(first, window_mode("wayland", silhouette=True), 32)
+        self.addCleanup(win.close)
+        with QPainter(target) as painter:
+            win.paint_frame(painter)
+        self.assertEqual(target.pixelColor(5, 6).alpha(), 255)
+        win.set_sprite(next_frame)
+        with QPainter(target) as painter:
+            win.paint_frame(painter)
+        self.assertEqual(target.pixelColor(5, 6).alpha(), 0)
+        self.assertEqual(target.pixelColor(8, 9).alpha(), 128)
+        self.assertFalse(win.mask().contains(QPoint(5, 6)))
+        self.assertTrue(win.mask().contains(QPoint(8, 9)))
+
     def test_no_assumption_about_compositor(self):
         for qpa in ("wayland", "xcb", "windows", "cocoa", "offscreen"):
             self.assertFalse(window_mode(qpa).overlay)

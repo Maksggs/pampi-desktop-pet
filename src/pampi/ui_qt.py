@@ -104,8 +104,15 @@ class PetWindow(QWidget):
         return "body"
 
     def paintEvent(self, event):
-        painter = QPainter(self)
-        if not self.mode.transparent:
+        with QPainter(self) as painter:
+            self.paint_frame(painter)
+
+    def paint_frame(self, painter):
+        if self.mode.transparent:
+            # Replace alpha as well as color, including fully transparent pixels
+            # that used to belong to the previous animation frame.
+            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+        else:
             painter.fillRect(self.rect(), self.palette().window())
         painter.drawImage(0, 0, self.sprite)
 
