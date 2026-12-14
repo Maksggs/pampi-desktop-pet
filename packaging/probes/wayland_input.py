@@ -93,7 +93,7 @@ def run(directory):
         outside = QPoint(5, 5)
         inside = next(QPoint(x, y) for y in range(50, 95) for x in range(45, 98)
                       if pet.area_at(x, y) == "head")
-        check(not pet.mask().contains(outside) and pet.mask().contains(inside),
+        check(not pet.input_mask.contains(outside) and pet.input_mask.contains(inside),
               "unexpected private input mask")
         pointer.click(offset + outside, 1)
         check(target.clicks == 1 and not observed, "clear pixel did not reach underlying Wayland window")

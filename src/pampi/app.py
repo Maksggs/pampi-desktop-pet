@@ -117,7 +117,10 @@ def main(argv: list[str] | None = None) -> int:
                 # The canonical sprite has a transparent corner and painted
                 # interior. Verify the surface buffer, not a desktop screenshot.
                 has_cutout = img.hasAlphaChannel() and img.pixelColor(0, 0).alpha() == 0
-                has_shape = not window.mask().isEmpty() and window.mask() != QRegion(window.rect())
+                handle = window.windowHandle()
+                has_shape = (handle is not None and not window.input_mask.isEmpty()
+                             and window.input_mask != QRegion(window.rect())
+                             and handle.mask() == window.input_mask and window.mask().isEmpty())
                 if not (has_cutout and has_shape):
                     print("Wayland silhouette is missing alpha or its input mask.", file=sys.stderr)
                     result = 1

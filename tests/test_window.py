@@ -64,8 +64,8 @@ class WindowTests(unittest.TestCase):
             win.paint_frame(painter)
         self.assertEqual(target.pixelColor(5, 6).alpha(), 0)
         self.assertEqual(target.pixelColor(8, 9).alpha(), 128)
-        self.assertFalse(win.mask().contains(QPoint(5, 6)))
-        self.assertTrue(win.mask().contains(QPoint(8, 9)))
+        self.assertFalse(win.input_mask.contains(QPoint(5, 6)))
+        self.assertTrue(win.input_mask.contains(QPoint(8, 9)))
 
     def test_no_assumption_about_compositor(self):
         for qpa in ("wayland", "xcb", "windows", "cocoa", "offscreen"):
@@ -90,12 +90,15 @@ class WindowTests(unittest.TestCase):
         self.addCleanup(window.close)
         self.assertTrue(window.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground))
         self.assertFalse(window.windowFlags() & Qt.WindowType.WindowStaysOnTopHint)
-        self.assertTrue(window.mask().contains(QPoint(20, 20)))
-        self.assertFalse(window.mask().contains(QPoint(0, 0)))
+        window.show()
+        self.assertTrue(window.mask().isEmpty(), "silhouette must not clip QWidget painting")
+        self.assertEqual(window.windowHandle().mask(), window.input_mask)
+        self.assertTrue(window.input_mask.contains(QPoint(20, 20)))
+        self.assertFalse(window.input_mask.contains(QPoint(0, 0)))
         window.setFixedSize(128, 128)
         window.set_sprite(image)
-        self.assertTrue(window.mask().contains(QPoint(40, 40)))
-        self.assertFalse(window.mask().contains(QPoint(20, 20)))
+        self.assertTrue(window.input_mask.contains(QPoint(40, 40)))
+        self.assertFalse(window.input_mask.contains(QPoint(20, 20)))
 
     def test_silhouette_drag_is_body_only_and_requests_one_system_move(self):
         from PySide6.QtCore import QEvent, QPointF

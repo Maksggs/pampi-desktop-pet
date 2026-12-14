@@ -71,6 +71,7 @@ class PetWindow(QWidget):
         self.setMouseTracking(True)
         self.setFixedSize(size, size)
         self._mask_key = None
+        self.input_mask = QRegion()
         self.set_sprite(base)
 
     def set_sprite(self, sprite: QImage, *, vertical_inset: int = 0, low_head: bool = False) -> None:
@@ -87,9 +88,26 @@ class PetWindow(QWidget):
         if self.mode.transparent:
             key = sprite.cacheKey(), self.width(), inset
             if key != self._mask_key:
-                self.setMask(input_region(self.sprite))
+                self.input_mask = input_region(self.sprite)
+                if self.mode.silhouette:
+                    self._apply_wayland_input_mask()
+                else:
+                    self.setMask(self.input_mask)
                 self._mask_key = key
         self.update()
+
+    def _apply_wayland_input_mask(self):
+        # QWidget.setMask also clips its paint region. On Wayland, set the
+        # region on the underlying surface instead so transparent pixels can
+        # clear the old frame while the compositor still routes input.
+        surface = self.windowHandle()
+        if surface is not None:
+            surface.setMask(self.input_mask)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self.mode.silhouette:
+            self._apply_wayland_input_mask()
 
     def area_at(self, x: int, y: int) -> str:
         if not self.sprite.valid(x, y) or self.sprite.pixelColor(x, y).alpha() < 24:
