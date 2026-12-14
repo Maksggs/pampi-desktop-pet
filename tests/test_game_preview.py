@@ -50,6 +50,19 @@ class PreviewTests(unittest.TestCase):
         original = next(item for item in stage.pose.items if item.kind is Kind.TOY)
         ground = stage._item_box(original)
         self.assertIs(original.status, Status.ON_GROUND)
+        from pampi.animation import palette
+        base = stage.art.bank.reference
+        clip = stage.art.bank.clips["toy_pickup"]
+        self.assertEqual(len({frame.cacheKey() for frame in clip}), 3)
+        self.assertTrue(all(palette(frame) <= palette(base) for frame in clip))
+        def floor_pixels(frame):
+            lower = frame.copy(0, 162, 256, 94).convertToFormat(QImage.Format.Format_ARGB32)
+            return bytes(lower.constBits())
+        self.assertTrue(all(floor_pixels(frame) == floor_pixels(base) for frame in clip))
+        ticks[0] = 140
+        stage.fresh()
+        self.assertEqual(stage._placed_frame()[0].image, clip[1])
+        self.assertEqual(stage._item_box(stage.game.props.current(pid, stage.game.desk)), ground)
         ticks[0] = 240
         stage.fresh()
         contact = stage.game.props.current(pid, stage.game.desk)

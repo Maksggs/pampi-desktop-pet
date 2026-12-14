@@ -3,7 +3,7 @@ from PySide6.QtCore import QEvent, QElapsedTimer, QRect, QSignalBlocker, Signal,
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from .animation import FRAME_SIDE, NOTE_DIPS, SpriteBank
+from .animation import FRAME_SIDE, NOTE_DIPS, TOY_OFFER_DIPS, TOY_PICKUP_DIPS, SpriteBank
 from .atlas import Atlas, load_draft_atlas
 from .core import CLIPS
 from .game import Game, PICKUP_CONTACT, PICKUP_LENGTH
@@ -249,8 +249,15 @@ class Stage(QWidget):
             elif self.pose.note_place is not None and self.pose.note_place[0] == item.id:
                 dip = NOTE_DIPS[CLIPS["note_place"].frame(self.pose.note_place[1])]
                 mouth = (83, 132 + dip)
-        box = prop_box(item, pet_box, self.FLOOR, now, mouth=mouth)
         pickup = self.pose.toy_pickup
+        if item.kind is Kind.TOY and item.status is Status.CARRIED:
+            if pickup is not None and pickup[0] == item.id:
+                mouth = (83, 132 + TOY_PICKUP_DIPS[CLIPS["toy_pickup"].frame(pickup[1])])
+            elif self.toy_cue is not None and self.toy_cue[0] == item.id:
+                age = self._toy_visual(now)
+                if age is not None:
+                    mouth = (83, 132 + TOY_OFFER_DIPS[CLIPS["toy_offer"].frame(age)])
+        box = prop_box(item, pet_box, self.FLOOR, now, mouth=mouth)
         if pickup is not None and pickup[0] == item.id and item.status is Status.CARRIED:
             ground = self.hit_box(item.x, item.kind)
             p = min(1.0, max(0.0, (pickup[1] - PICKUP_CONTACT) / (PICKUP_LENGTH - PICKUP_CONTACT)))
@@ -260,12 +267,12 @@ class Stage(QWidget):
 
     def _item_at(self, pos):
         now = self.now.elapsed()
-        _, pet_box = self._placed_frame(now)
+        frame, pet_box = self._placed_frame(now)
         for item in reversed(self._paint_order()):
             # A carried letter cannot be opened, including on the way down.
             if item.kind is Kind.NOTE and item.status is Status.CARRIED:
                 continue
-            if self._item_box(item, pet_box, now).contains(pos):
+            if self._item_box(item, pet_box, now, pet_frame=frame).contains(pos):
                 return item
         return None
 

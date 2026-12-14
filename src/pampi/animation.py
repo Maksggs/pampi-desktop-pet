@@ -32,18 +32,21 @@ def palette(image: QImage) -> frozenset[int]:
 
 CHEST_AREA = (36, 142, 125, 196)
 NOTE_DIPS = (0, 4, 8, 3)
+TOY_PICKUP_DIPS = (3, 10, 5)
+TOY_OFFER_DIPS = (0, -3, 8, 3)
 
 
 def _lower_muzzle(base: QImage, dip: int) -> QImage:
     """Nod from the seated pose without resampling the palette or moving paws."""
     source = base.convertToFormat(QImage.Format.Format_ARGB32)
     image = source.copy()
-    for y in range(10, 162):
+    for y in range(162):
         taper = min(1.0, (162 - y) / 30)
         displacement = round(taper * dip)
         if displacement:
             for x in range(10, 192):
-                image.setPixel(x, y, source.pixel(x, y - displacement))
+                src_y = y - displacement
+                image.setPixel(x, y, source.pixel(x, src_y) if src_y >= 0 else source.pixel(0, 0))
     return image
 
 
@@ -127,7 +130,14 @@ class SpriteBank:
         happy = stable["idle_pet_head"][1]
         stable["celebrate"] = (reference, half, happy, happy, happy, half, happy, reference)
         stable["trail_click"] = (half, stable["blink"][1], happy, reference)
-        stable["note_place"] = (reference, *(_lower_muzzle(reference, dip) for dip in NOTE_DIPS[1:]))
+        seated_dips = {0: reference}
+        def seated_dip(dip: int) -> QImage:
+            if dip not in seated_dips:
+                seated_dips[dip] = _lower_muzzle(reference, dip)
+            return seated_dips[dip]
+        stable["note_place"] = tuple(seated_dip(dip) for dip in NOTE_DIPS)
+        stable["toy_pickup"] = tuple(seated_dip(dip) for dip in TOY_PICKUP_DIPS)
+        stable["toy_offer"] = tuple(seated_dip(dip) for dip in TOY_OFFER_DIPS)
         stable["delivery_dismiss"] = (half, reference, stable["blink"][1], half)
         shy = _ear_tilt(half.convertToFormat(QImage.Format.Format_ARGB32),
                         left=108, right=183, top=10, base_y=58, shift=-5)
