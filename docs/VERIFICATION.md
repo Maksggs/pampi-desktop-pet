@@ -1,5 +1,8 @@
 # Pampi verification log
 
+> Historical verification record: gameplay and workspace scene commands
+> below describe older builds. The current candidates no longer expose them.
+
 ## 2026-12-13, later check — Ubuntu candidate `022a3bb`
 
 The frozen binary in `dist/ubuntu-preview-022a3bb/bundle/Pampi/Pampi`

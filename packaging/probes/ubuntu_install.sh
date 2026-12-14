@@ -23,7 +23,7 @@ if bash "$bundle/install_ubuntu.sh" install >"$scratch/reinstall.log" 2>&1; then
 fi
 cmp -- "$bundle/Pampi/Pampi" "$app/Pampi/Pampi"
 env -u PYTHONPATH PATH=/nonexistent "$app/Pampi/Pampi" --smoke
-env -u PYTHONPATH PATH=/nonexistent "$app/Pampi/Pampi" --smoke --game-preview
+env -u PYTHONPATH PATH=/nonexistent "$app/Pampi/Pampi" --smoke-controls
 bash "$app/install_ubuntu.sh" uninstall
 [[ ! -e "$app" && ! -e "$entry" ]]
 [[ $(cat "$XDG_CONFIG_HOME/Pampi/sentinel") == keep ]]

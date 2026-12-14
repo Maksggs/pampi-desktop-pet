@@ -54,49 +54,31 @@ class ControlTests(unittest.TestCase):
                 ctrl.window.close()
                 ctrl.control.close()
 
-    def test_game_menu_opens_one_preview_and_restores_pet_on_close(self):
-        from PySide6.QtWidgets import QMenu, QPushButton
+    def test_game_and_workspace_scene_entry_points_are_not_offered(self):
+        from contextlib import redirect_stderr
+        from io import StringIO
+        from pampi.app import main
 
+        for flag in ("--game-preview", "--workspace-preview", "--gnome-workspace-preview"):
+            with self.subTest(flag=flag), redirect_stderr(StringIO()):
+                with self.assertRaises(SystemExit) as result:
+                    main([flag])
+                self.assertEqual(result.exception.code, 2)
         with TemporaryDirectory() as d:
-            ctrl = Controller(self.app, SpriteBank.load(), window_mode("offscreen"), Path(d) / "settings.json")
+            ctrl = Controller(self.app, SpriteBank.load(), window_mode(self.app.platformName()),
+                              Path(d) / "settings.json")
             try:
-                menu = QMenu(ctrl.window)
-                ctrl._game_actions(menu)
-                simple, draft = menu.actions()
-                simple.trigger()
-                preview = ctrl.preview
-                self.assertIsNotNone(preview)
-                atlas = preview.stage.art.atlas
-                for direction in ("left", "right"):
-                    for tag in ("walk", "stand_up", "stop_and_sit", "pounce"):
-                        self.assertIsNotNone(atlas.animation(tag, direction))
-                self.assertTrue(preview.isVisible())
-                self.assertFalse(ctrl.window.isVisible())
-                self.assertFalse(ctrl.control.isVisible())
-                ctrl.show()  # A second launch requests Show through the same gate.
-                draft.trigger()
-                self.assertIs(ctrl.preview, preview)
-                self.assertFalse(ctrl.window.isVisible())
-                back = next(button for button in preview.findChildren(QPushButton)
-                            if button.text() == "Вернуться к Пампи")
-                back.click()
-                self.assertIsNone(ctrl.preview)
-                self.assertTrue(ctrl.window.isVisible())
-                self.assertFalse(preview.timer.isActive())
-                draft.trigger()
-                self.assertIsNot(ctrl.preview, preview)
-                self.assertIn("черновыми", ctrl.preview.windowTitle())
-                self.assertIsNotNone(ctrl.preview.stage.art.atlas.animation("walk", "left"))
-                ctrl._shutdown()
-                self.assertIsNone(ctrl.preview)
-                self.assertFalse(ctrl.window.isVisible())
+                labels = [action.text() for action in ctrl.build_context_menu().actions()]
+                self.assertIn("Погладить", labels)
+                self.assertIn("Рабочие реакции", labels)
+                self.assertFalse(any("сцен" in label.lower() or "симулятор" in label.lower() for label in labels))
             finally:
                 ctrl._shutdown()
                 ctrl.window.close()
                 ctrl.control.close()
 
     @unittest.skipUnless(__import__("sys").platform.startswith("linux"), "Linux work adapters")
-    def test_explicit_work_menu_opens_independent_local_source_and_pauses_in_game(self):
+    def test_explicit_work_menu_opens_independent_local_source_and_pauses_when_hidden(self):
         import os
         from unittest.mock import patch
 
@@ -154,11 +136,11 @@ class ControlTests(unittest.TestCase):
                 ticks[0] = 300
                 ctrl.render()
                 self.assertEqual(ctrl.frame_key[0], ctrl.bank.clips["coding_stop"][0].cacheKey())
-                ctrl.open_game()
+                ctrl.hide()
                 self.assertIsNone(ctrl.work.router.current)
                 send(Source.EDITOR)
                 self.assertIsNone(ctrl.work.router.current)
-                ctrl.preview.close()
+                ctrl.show()
                 self.assertIsNone(ctrl.work.router.current)
                 browser.trigger()
                 send(Source.BROWSER)
@@ -173,51 +155,6 @@ class ControlTests(unittest.TestCase):
                 self.assertFalse((root / "pampi-work-browser.sock").exists())
                 ctrl._shutdown()
                 self.assertFalse((root / "pampi-work-vscode.sock").exists())
-            finally:
-                ctrl._shutdown()
-                ctrl.window.close()
-                ctrl.control.close()
-
-    @unittest.skipUnless(__import__("sys").platform.startswith("linux"), "GNOME menu")
-    def test_workspace_menu_uses_one_window_and_has_honest_gnome_fallback(self):
-        from unittest.mock import patch
-        from PySide6.QtWidgets import QMenu
-        from pampi.workspace_feed import Snapshot
-
-        with TemporaryDirectory() as d:
-            ctrl = Controller(self.app, SpriteBank.load(), window_mode(self.app.platformName()),
-                              Path(d) / "settings.json")
-            try:
-                menu = QMenu(ctrl.window)
-                ctrl._desk_actions(menu)
-                sim, gnome = menu.actions()
-                sim.trigger()
-                self.assertEqual(ctrl.preview.stage.game.desk, "A")
-                self.assertIsNone(ctrl.preview.workspace_source)
-                gnome.trigger()
-                self.assertEqual(ctrl.preview.stage.game.desk, "A")
-                ctrl.preview.close()
-                with patch("pampi.workspace_dbus.WorkspaceSource") as cls:
-                    gnome.trigger()
-                    preview = ctrl.preview
-                    self.assertFalse(ctrl.window.isVisible())
-                    self.assertEqual(preview.stage.game.desk, "fallback")
-                    self.assertFalse(preview.pin_button.isEnabled())
-                    self.assertIn("нет источника", preview.workspace_status.text())
-                    receive = cls.call_args.args[0]
-                    receive(Snapshot("one", "one:a", False, frozenset({"one:a", "one:b"})))
-                    self.assertEqual(preview.stage.game.desk, "one:a")
-                    self.assertTrue(preview.pin_button.isEnabled())
-                    self.assertIsNone(preview.stage.workspace_reaction)
-                    preview.pin_button.setChecked(True)
-                    self.assertTrue(preview.pin_button.isChecked())
-                    receive(None)
-                    self.assertEqual(preview.stage.game.desk, "fallback")
-                    self.assertFalse(preview.pin_button.isChecked())
-                    self.assertFalse(preview.pin_button.isEnabled())
-                    preview.close()
-                    cls.return_value.close.assert_called_once()
-                self.assertTrue(ctrl.window.isVisible())
             finally:
                 ctrl._shutdown()
                 ctrl.window.close()

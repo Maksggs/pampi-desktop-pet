@@ -18,12 +18,9 @@ from .ui_qt import PetWindow
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Pampi desktop pet")
-    parser.add_argument("--game-preview", action="store_true", help="Open the isolated game preview")
-    parser.add_argument("--workspace-preview", action="store_true", help="Simulate desks A/B/C locally")
     parser.add_argument("--work-preview", action="store_true", help="Simulate browser/editor events locally")
     parser.add_argument("--editor-events", action="store_true", help="Enable Linux editor IPC in work preview")
     parser.add_argument("--browser-events", action="store_true", help="Enable Linux Chromium IPC in work preview")
-    parser.add_argument("--gnome-workspace-preview", action="store_true", help="Read optional GNOME workspace source")
     parser.add_argument("--gnome-compact", action="store_true",
                         help="Use the optional read-only GNOME source for the ordinary pet window")
     window_probes = parser.add_mutually_exclusive_group()
@@ -34,22 +31,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--smoke", action="store_true", help="Render one frame and exit")
     parser.add_argument("--smoke-controls", action="store_true", help="Check menu controls with temporary preferences")
     parser.add_argument("--expect-qpa", help="Require a specific Qt backend in smoke mode")
-    parser.add_argument("--preview-atlas", nargs=2, type=Path, metavar=("PNG", "JSON"),
-                        help="Load an authored atlas in a game or workspace preview only")
     args = parser.parse_args(argv)
-    if args.gnome_compact and (not sys.platform.startswith("linux") or args.smoke or args.smoke_controls
-                               or args.game_preview or args.workspace_preview or args.work_preview
-                               or args.editor_events or args.browser_events or args.gnome_workspace_preview):
+    work_preview = args.work_preview or args.editor_events or args.browser_events
+    if args.gnome_compact and (not sys.platform.startswith("linux") or args.smoke
+                               or args.smoke_controls or work_preview):
         parser.error("--gnome-compact requires the normal Linux pet window")
     if args.expect_qpa and not (args.smoke or args.smoke_controls):
         parser.error("--expect-qpa requires --smoke or --smoke-controls")
-    if args.smoke_controls and (args.smoke or args.game_preview or args.workspace_preview
-                                or args.gnome_workspace_preview or args.work_preview
-                                or args.editor_events or args.browser_events or args.probe_overlay):
+    if args.smoke_controls and (args.smoke or work_preview or args.probe_overlay):
         parser.error("--smoke-controls checks only the normal compact window")
-    if args.preview_atlas and (not (args.game_preview or args.workspace_preview or args.gnome_workspace_preview)
-                               or args.work_preview or args.editor_events or args.browser_events):
-        parser.error("--preview-atlas requires a game or workspace preview")
     app = QApplication([sys.argv[0]])
     app.setApplicationName("Pampi")
     app.setOrganizationName("Pampi")
@@ -93,56 +83,21 @@ def main(argv: list[str] | None = None) -> int:
             QTimer.singleShot(100, finish_controls)
             return app.exec()
 
-    if (args.game_preview or args.workspace_preview or args.gnome_workspace_preview
-            or args.work_preview or args.editor_events or args.browser_events):
-        if args.work_preview or args.editor_events or args.browser_events:
-            from .work_preview import WorkPreview
+    if work_preview:
+        from .work_preview import WorkPreview
 
-            try:
-                preview = WorkPreview(bank, editor_events=args.editor_events, browser_events=args.browser_events)
-            except (OSError, ValueError, RuntimeError) as exc:
-                print(f"Pampi work preview: {exc}", file=sys.stderr)
-                return 2
-        else:
-            from .game_preview import Preview
-
-            try:
-                atlas = None
-                if args.preview_atlas:
-                    from PySide6.QtGui import QImage
-                    from .atlas import validate_atlas
-
-                    png, manifest = args.preview_atlas
-                    atlas = validate_atlas(QImage(str(png), "PNG"), json.loads(manifest.read_text(encoding="utf-8")),
-                                           bank.reference)
-                preview = Preview(bank, atlas=atlas, bundled_art=args.game_preview or args.draft_art,
-                                  simulate_workspaces=args.workspace_preview and not args.gnome_workspace_preview,
-                                  gnome_workspaces=args.gnome_workspace_preview)
-            except (OSError, ValueError) as exc:
-                print(f"Pampi preview atlas: {exc}", file=sys.stderr)
-                return 2
-            except ImportError:
-                print("GNOME workspace preview requires QtDBus; ordinary Pampi remains available.", file=sys.stderr)
-                return 2
+        try:
+            preview = WorkPreview(bank, editor_events=args.editor_events, browser_events=args.browser_events)
+        except (OSError, ValueError, RuntimeError) as exc:
+            print(f"Pampi work preview: {exc}", file=sys.stderr)
+            return 2
         preview.show()
         if args.smoke:
             def finish_preview():
-                result = {}
-                if args.game_preview and not (args.workspace_preview or args.gnome_workspace_preview
-                                              or args.work_preview or args.editor_events or args.browser_events):
-                    from .game_probe import check_game_items
-                    try:
-                        result = check_game_items(preview)
-                    except (RuntimeError, ValueError) as exc:
-                        print(f"Pampi game check: {exc}", file=sys.stderr)
-                        app.exit(1)
-                        return
                 image = preview.grab().toImage()
-                print(json.dumps({"qpa": qpa, "preview": True, **result,
+                print(json.dumps({"qpa": qpa, "preview": True,
                                   "sprite": [bank.reference.width(), bank.reference.height()],
-                                  "rendered": [image.width(), image.height()],
-                                  "directional_art": (preview.stage.art.atlas is not None
-                                                      if hasattr(preview, "stage") else None)}))
+                                  "rendered": [image.width(), image.height()]}))
                 app.exit(verify_render(preview, image))
             QTimer.singleShot(100, finish_preview)
         return app.exec()

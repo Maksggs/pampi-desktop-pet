@@ -63,7 +63,7 @@ jobs:
         run: |
           test -f dist/candidate/bundle/Pampi/_internal/libxcb-cursor.so.0
           xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dist/candidate/bundle/Pampi/Pampi --smoke
-          xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dist/candidate/bundle/Pampi/Pampi --smoke --game-preview --draft-art
+          xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dist/candidate/bundle/Pampi/Pampi --smoke-controls
       - name: Archive and smoke-test extracted candidate
         if: runner.os == 'Linux'
         run: python packaging/archive_candidate.py --platform ${{ matrix.platform }}

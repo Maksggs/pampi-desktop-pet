@@ -23,7 +23,6 @@ class Controller(QObject):
         super().__init__(app)
         self.app, self.bank, self.prefs_path = app, bank, prefs
         self.prefs = Preferences.load(prefs)
-        self.preview = None
         self.desk_policy = None
         self.desk_snapshot = None
         self.desk_source = None
@@ -73,8 +72,6 @@ class Controller(QObject):
             self.tray.setToolTip("Пампи")
             self.tray_menu = QMenu()
             self.tray_menu.addAction("Показать Пампи", self.show)
-            self._game_actions(self.tray_menu)
-            self._desk_actions(self.tray_menu.addMenu("Проба рабочих столов"))
             work_menu = self.tray_menu.addMenu("Рабочие реакции")
             work_menu.aboutToShow.connect(lambda: self._work_actions(work_menu))
             self.tray_menu.addAction("Закрыть Пампи", self.quit)
@@ -114,7 +111,7 @@ class Controller(QObject):
 
     def _sync_work(self, now: int):
         return self.work.suspend(self.exiting or self.prefs.quiet or not self.pet.visible
-                                 or self.preview is not None or not self.desk_view.interactive, now)
+                                 or not self.desk_view.interactive, now)
 
     def set_work_source(self, source: Source, enabled: bool) -> bool:
         if self.exiting or not sys.platform.startswith("linux"):
@@ -147,20 +144,8 @@ class Controller(QObject):
         self.save()
         self.render()
 
-    def _game_actions(self, menu: QMenu):
-        menu.addAction("Пробная игровая сцена", self.open_game)
-        menu.addAction("Пробная сцена с дополнительными черновиками", lambda: self.open_game(drafts=True))
-
-    def _desk_actions(self, menu: QMenu):
-        menu.addAction("Симулятор A / B / C", lambda: self.open_game(workspaces="simulated"))
-        if sys.platform.startswith("linux"):
-            menu.addAction("GNOME, если источник доступен", lambda: self.open_game(workspaces="gnome"))
-            menu.aboutToShow.connect(lambda: self._desk_pin_menu(menu))
-
     def _desk_pin_menu(self, menu: QMenu):
-        # The static preview actions stay in place. These ephemeral actions
-        # only exist for an explicitly enabled compact bridge.
-        for action in menu.actions()[2:]:
+        for action in menu.actions():
             menu.removeAction(action)
             action.deleteLater()
         if self.desk_policy is None:
@@ -180,6 +165,9 @@ class Controller(QObject):
         self.desk_policy = Workspaces()
         self.desk_source = WorkspaceSource(self.receive_desk_snapshot, parent=self)
         self.desk_source.query()
+        if self.tray_menu is not None:
+            desks = self.tray_menu.addMenu("Рабочие столы GNOME")
+            desks.aboutToShow.connect(lambda: self._desk_pin_menu(desks))
 
     def _pin_compact(self):
         if self.desk_policy is not None and self.tray is not None and QSystemTrayIcon.isSystemTrayAvailable():
@@ -223,7 +211,7 @@ class Controller(QObject):
             self.desk_policy.follow(now)
         self.desk_view = self.desk_policy.tick(
             now, sleeping=self.pet.clip in ("sleep", "sleep_tucked"), settled_body=True)
-        visible = self.pet.visible and self.preview is None and self.desk_view.visible
+        visible = self.pet.visible and self.desk_view.visible
         if not visible or self.desk_snapshot is None:
             self.desk_reaction = None
         elif self.desk_view.reaction is not None:
@@ -232,42 +220,6 @@ class Controller(QObject):
             self.window.hide()
         elif visible and not self.window.isVisible() and not self.exiting:
             self.window.show()
-
-    def open_game(self, *, drafts: bool = False, workspaces: str | None = None):
-        if self.exiting:
-            return
-        if self.preview is not None:
-            self.preview.show()
-            return
-        from .game_preview import Preview
-
-        try:
-            bank = SpriteBank.load(drafts=True) if drafts else self.bank
-            preview = Preview(bank, return_to_pet=True, bundled_art=workspaces is None or drafts,
-                              simulate_workspaces=workspaces == "simulated",
-                              gnome_workspaces=workspaces == "gnome")
-        except (OSError, ValueError):
-            QMessageBox.warning(self.window, "Пампи", "Не удалось открыть ресурсы пробной сцены.")
-            return
-        if drafts:
-            preview.setWindowTitle("Пампи · пробная сцена с черновыми анимациями")
-        preview.setWindowIcon(self.icon)
-        self.preview = preview
-        preview.closed.connect(self._game_closed)
-        self.dispatch(Event.HIDE)
-        self.window.hide()
-        with QSignalBlocker(self.control):
-            self.control.hide()
-        preview.show()
-
-    def _game_closed(self):
-        preview, self.preview = self.preview, None
-        if preview is None:
-            return
-        preview.hide()
-        preview.deleteLater()
-        if not self.exiting:
-            self.show()
 
     def _shutdown(self):
         self.exiting = True
@@ -279,8 +231,6 @@ class Controller(QObject):
             port.close()
             port.deleteLater()
         self.work_ports.clear()
-        if self.preview is not None:
-            self.preview.close()
 
     def quit(self):
         self._shutdown()
@@ -313,9 +263,6 @@ class Controller(QObject):
 
     def show(self):
         if self.exiting:
-            return
-        if self.preview is not None:
-            self.preview.show()
             return
         self.dispatch(Event.SHOW)
         with QSignalBlocker(self.control):
@@ -391,8 +338,8 @@ class Controller(QObject):
             entry.setCheckable(True)
             entry.setChecked(size == self.prefs.size)
         menu.addSeparator()
-        self._game_actions(menu)
-        self._desk_actions(menu.addMenu("Проба рабочих столов"))
+        if self.desk_policy is not None:
+            self._desk_pin_menu(menu.addMenu("Рабочие столы GNOME"))
         self._work_actions(menu.addMenu("Рабочие реакции"))
         menu.addAction("Скрыть", self.hide)
         menu.addAction("Закрыть Пампи", self.quit)

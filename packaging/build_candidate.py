@@ -22,9 +22,7 @@ def smoke_bundle(bundle: Path, system: str, *, qpa: str | None = None) -> None:
     for key in ("PYTHONPATH", "PYTHONHOME"):
         env.pop(key, None)
     binary = bundle.resolve() / BINARIES[system]
-    runs = [("--smoke",), ("--smoke", "--game-preview")]
-    if qpa:
-        runs.append(("--smoke-controls",))
+    runs = (("--smoke",), ("--smoke-controls",))
     for args in runs:
         subprocess.run([str(binary), *args, *platform_check], cwd=bundle, env=env, timeout=45, check=True)
 
@@ -46,6 +44,7 @@ def main():
     package = [
         sys.executable, "-m", "PyInstaller", "--onedir", "--clean", "--noupx",
         "--name", "Pampi", "--collect-data", "pampi",
+        "--exclude-module", "pampi.game_preview", "--exclude-module", "pampi.game_probe",
         "--add-data", f"{metadata}:pampi-build",
         "--workpath", str(out / "build"), "--specpath", str(out / "build"),
         "--distpath", str(out / "bundle"),

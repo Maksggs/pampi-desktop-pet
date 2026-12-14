@@ -24,6 +24,6 @@ trap 'rm -rf -- "$clean"' EXIT
 tar -xzf "$out/$archive" -C "$clean"
 diff -r "$out/bundle/Pampi/_internal/pampi-build" "$clean/Pampi/_internal/pampi-build"
 # No source checkout or Python on PATH for the frozen executable.
-(cd "$clean"; env -u PYTHONPATH PATH=/nonexistent QT_QPA_PLATFORM=offscreen ./Pampi/Pampi --workspace-preview --smoke)
+(cd "$clean"; env -u PYTHONPATH PATH=/nonexistent QT_QPA_PLATFORM=offscreen ./Pampi/Pampi --smoke-controls)
 bash "$root/packaging/probes/ubuntu_install.sh" "$clean"
 printf '\nLocal preview: %s\n' "$out/$archive"
