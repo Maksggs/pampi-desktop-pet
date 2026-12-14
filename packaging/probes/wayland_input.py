@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 from PySide6.QtCore import QPoint
-from PySide6.QtGui import QImage
+from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -62,6 +62,57 @@ def locate(shot, sprite, background):
     return QPoint(*scores[0][1:])
 
 
+def capture(directory):
+    image_path = directory / "private-output.png"
+    subprocess.run([sys.executable, __file__, "--capture", str(image_path)],
+                   check=True, timeout=5, env={**os.environ, "QT_QPA_PLATFORM": "xcb"})
+    return QImage(str(image_path))
+
+
+def check_repaints(directory, pet, bank):
+    """Compare composited pixels before and after each pose transition."""
+    frames = [image.scaled(pet.size()).convertToFormat(QImage.Format.Format_ARGB32)
+              for image in (bank.reference, bank.clips["sleep_tucked"][0])]
+    blank = QImage(pet.size(), QImage.Format.Format_ARGB32)
+    blank.fill(0)
+    # A test-only color anchors the rendered surface without querying or
+    # assuming the Wayland window position. It is not part of any sprite.
+    marker = QColor("#00f9ec")
+    for frame in (blank, *frames):
+        with QPainter(frame) as painter:
+            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+            painter.fillRect(20, 20, 8, 8, marker)
+
+    def shown_frame(image):
+        pet.set_sprite(image)
+        QTest.qWait(230)
+        shot = capture(directory).convertToFormat(QImage.Format.Format_ARGB32)
+        width = shot.width()
+        pixels = shot.constBits().cast("I")
+        hits = [i for i, pixel in enumerate(pixels) if pixel == marker.rgba()]
+        check(len(hits) == 64, "repaint marker did not locate one complete test surface")
+        x, y = hits[0] % width - 20, hits[0] // width - 20
+        check(0 <= x <= width - pet.width() and 0 <= y <= shot.height() - pet.height(),
+              "repaint test surface is clipped")
+        return shot.copy(x, y, pet.width(), pet.height())
+
+    background = shown_frame(blank)
+    before = shown_frame(frames[0])
+    results = []
+    for current, following in ((0, 1), (1, 0), (0, 1), (1, 0)):
+        old, new = frames[current], frames[following]
+        after = shown_frame(new)
+        points = [(x, y) for y in range(pet.height()) for x in range(pet.width())
+                  if old.pixel(x, y) >> 24 >= 235 and new.pixel(x, y) >> 24 == 0
+                  and before.pixel(x, y) != background.pixel(x, y)]
+        check(len(points) >= 10, "repaint test did not expose meaningful previous-frame pixels")
+        retained = sum(after.pixel(x, y) != background.pixel(x, y) for x, y in points)
+        check(retained == 0, f"{retained} previous-frame pixels survived a pose change")
+        results.append(len(points))
+        before = after
+    return results
+
+
 def run(directory):
     check(os.environ.get("WAYLAND_DISPLAY") == "pampi-private-wayland"
           and Path(os.environ["XDG_RUNTIME_DIR"]).parent == directory
@@ -85,11 +136,7 @@ def run(directory):
         QTest.qWait(450)
         check(target.isVisible() and pet.isVisible() and pet.devicePixelRatioF() == 1,
               "fixture windows were not exposed at scale 1")
-        image_path = directory / "private-output.png"
-        subprocess.run([sys.executable, __file__, "--capture", str(image_path)],
-                       check=True, timeout=5, env={**os.environ, "QT_QPA_PLATFORM": "xcb"})
-        shot = QImage(str(image_path))
-        offset = locate(shot, pet.sprite, 0xFF16A34A)
+        offset = locate(capture(directory), pet.sprite, 0xFF16A34A)
         outside = QPoint(5, 5)
         inside = next(QPoint(x, y) for y in range(50, 95) for x in range(45, 98)
                       if pet.area_at(x, y) == "head")
@@ -103,13 +150,12 @@ def run(directory):
         QTest.qWait(100)
         pet.show()
         QTest.qWait(350)
-        subprocess.run([sys.executable, __file__, "--capture", str(image_path)],
-                       check=True, timeout=5, env={**os.environ, "QT_QPA_PLATFORM": "xcb"})
-        offset = locate(QImage(str(image_path)), pet.sprite, 0xFF16A34A)
+        offset = locate(capture(directory), pet.sprite, 0xFF16A34A)
         pointer.click(offset + inside, 1)
         check(target.clicks == 1 and observed == ["head"], "opaque pixel did not reach Pampi")
+        cleared = check_repaints(directory, pet, bank)
         print(json.dumps({"qpa": qpa, "private_weston": True, "outside": "fixture",
-                          "inside": "pampi", "scale": 1}))
+                          "inside": "pampi", "scale": 1, "cleared_by_transition": cleared}))
     finally:
         if pet is not None:
             pet.close()
