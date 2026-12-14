@@ -24,6 +24,25 @@ class WindowTests(unittest.TestCase):
         self.assertFalse(mask.contains(QPoint(1, 1)))
         self.assertFalse(mask.contains(QPoint(3, 1)))
 
+    def test_mask_preserves_alpha_threshold_across_image_formats(self):
+        image = QImage(7, 3, QImage.Format.Format_ARGB32)
+        values = (0, 1, 23, 24, 25, 127, 255)
+        for y in range(image.height()):
+            for x in range(image.width()):
+                image.setPixelColor(x, y, QColor(53, 117, 204, values[(x + y) % len(values)]))
+        for fmt in (QImage.Format.Format_ARGB32, QImage.Format.Format_ARGB32_Premultiplied,
+                    QImage.Format.Format_RGBA8888, QImage.Format.Format_RGB888,
+                    QImage.Format.Format_Alpha8, QImage.Format.Format_Indexed8):
+            sample = image.convertToFormat(fmt)
+            for threshold in (1, 24, 128, 255):
+                with self.subTest(format=fmt, threshold=threshold):
+                    mask = input_region(sample, threshold)
+                    for y in range(sample.height()):
+                        for x in range(sample.width()):
+                            self.assertEqual(mask.contains(QPoint(x, y)),
+                                             sample.pixelColor(x, y).alpha() >= threshold)
+        self.assertTrue(input_region(QImage()).isEmpty())
+
     def test_no_assumption_about_compositor(self):
         for qpa in ("wayland", "xcb", "windows", "cocoa", "offscreen"):
             self.assertFalse(window_mode(qpa).overlay)

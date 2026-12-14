@@ -10,10 +10,19 @@ from .platforms import WindowMode
 def input_region(img: QImage, threshold: int = 24) -> QRegion:
     """Combine contiguous visible pixels in each row into widget-space runs."""
     region = QRegion()
-    for y in range(img.height()):
+    if img.isNull():
+        return region
+    # RGBA8888 is byte-ordered on all architectures, unlike ARGB32.
+    # Read the alpha channel once, without a Qt call for every pixel.
+    pixels = img.convertToFormat(QImage.Format.Format_RGBA8888)
+    width = pixels.width()
+    stride = pixels.bytesPerLine()
+    alpha = bytes(pixels.constBits())[3::4]
+    for y in range(pixels.height()):
+        row = alpha[y * (stride // 4):y * (stride // 4) + width]
         start = None
-        for x in range(img.width() + 1):
-            visible = x != img.width() and img.pixelColor(x, y).alpha() >= threshold
+        for x in range(width + 1):
+            visible = x != width and row[x] >= threshold
             if visible and start is None:
                 start = x
             elif not visible and start is not None:
