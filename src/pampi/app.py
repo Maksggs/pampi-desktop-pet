@@ -127,8 +127,18 @@ def main(argv: list[str] | None = None) -> int:
         preview.show()
         if args.smoke:
             def finish_preview():
+                result = {}
+                if args.game_preview and not (args.workspace_preview or args.gnome_workspace_preview
+                                              or args.work_preview or args.editor_events or args.browser_events):
+                    from .game_probe import check_game_items
+                    try:
+                        result = check_game_items(preview)
+                    except (RuntimeError, ValueError) as exc:
+                        print(f"Pampi game check: {exc}", file=sys.stderr)
+                        app.exit(1)
+                        return
                 image = preview.grab().toImage()
-                print(json.dumps({"qpa": qpa, "preview": True,
+                print(json.dumps({"qpa": qpa, "preview": True, **result,
                                   "sprite": [bank.reference.width(), bank.reference.height()],
                                   "rendered": [image.width(), image.height()],
                                   "directional_art": (preview.stage.art.atlas is not None
