@@ -5,6 +5,7 @@ from pathlib import Path
 import platform
 import shutil
 import subprocess
+import tarfile
 from tempfile import TemporaryDirectory
 import zipfile
 
@@ -39,11 +40,10 @@ def create_and_unpack(system: str, bundle: Path, bundle_name: str,
         with zipfile.ZipFile(archive) as zipped:
             zipped.extractall(scratch)
     else:
-        stem = archive.with_suffix("").with_suffix("")
-        actual = Path(shutil.make_archive(str(stem), "gztar", root_dir=bundle,
-                                         base_dir=bundle_name))
-        if actual != archive:
-            raise RuntimeError("archive path mismatch")
+        installer = Path(__file__).with_name("install_ubuntu.sh")
+        with tarfile.open(archive, "x:gz") as packed:
+            packed.add(bundle / bundle_name, arcname=bundle_name)
+            packed.add(installer, arcname=installer.name, recursive=False)
         shutil.unpack_archive(archive, scratch, filter="data")
 
 
@@ -78,6 +78,9 @@ def main():
         if bundle_info(Path(scratch), system) != expected_info:
             raise RuntimeError("archive changed candidate metadata")
         smoke_bundle(Path(scratch), system)
+        if system == "Linux":
+            installer_probe = Path(__file__).with_name("probes") / "ubuntu_install.sh"
+            subprocess.run(["bash", str(installer_probe), scratch], check=True, timeout=60)
         if args.native_window_check:
             smoke_bundle(Path(scratch), system, qpa=native_qpa)
     digest.write_bytes(f"{checksum(archive)}  {archive.name}\n".encode("ascii"))

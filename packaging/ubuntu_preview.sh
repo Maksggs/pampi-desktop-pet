@@ -25,14 +25,5 @@ tar -xzf "$out/$archive" -C "$clean"
 diff -r "$out/bundle/Pampi/_internal/pampi-build" "$clean/Pampi/_internal/pampi-build"
 # No source checkout or Python on PATH for the frozen executable.
 (cd "$clean"; env -u PYTHONPATH PATH=/nonexistent QT_QPA_PLATFORM=offscreen ./Pampi/Pampi --workspace-preview --smoke)
-export XDG_DATA_HOME="$clean/Данные Пампи" XDG_CONFIG_HOME="$clean/config"
-mkdir -p "$XDG_CONFIG_HOME/Pampi"
-printf 'keep\n' > "$XDG_CONFIG_HOME/Pampi/sentinel"
-bash "$clean/install_ubuntu.sh"
-test -f "$XDG_DATA_HOME/applications/io.github.maksggs.Pampi.desktop"
-env -u PYTHONPATH PATH=/nonexistent QT_QPA_PLATFORM=offscreen "$XDG_DATA_HOME/pampi-desktop-pet/Pampi/Pampi" --smoke
-bash "$XDG_DATA_HOME/pampi-desktop-pet/install_ubuntu.sh" uninstall
-test ! -e "$XDG_DATA_HOME/pampi-desktop-pet"
-test ! -e "$XDG_DATA_HOME/applications/io.github.maksggs.Pampi.desktop"
-test "$(cat "$XDG_CONFIG_HOME/Pampi/sentinel")" = keep
+bash "$root/packaging/probes/ubuntu_install.sh" "$clean"
 printf '\nLocal preview: %s\n' "$out/$archive"

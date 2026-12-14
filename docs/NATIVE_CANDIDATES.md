@@ -15,7 +15,10 @@ python packaging/archive_candidate.py --platform <linux-x64|windows-x64|macos-ar
 | Windows x64 | `Pampi-windows-x64-test.zip` | `Pampi\Pampi.exe` |
 | macOS 15 Apple Silicon | `Pampi-macos-arm64-test.zip` | `Pampi.app` |
 
-Архив и SHA-256 лежат в `dist/candidate/archives/`. Рядом с программой
+Архив и SHA-256 лежат в `dist/candidate/archives/`. Архив Ubuntu
+дополнительно содержит `install_ubuntu.sh`. CI проверяет установку,
+повторный отказ без перезаписи, запуск и удаление в отдельном временном
+профиле, не трогая обычные папки. Рядом с программой
 должны остаться штатные файлы пакета. Команда не ставит приложение в
 систему и не включает автозапуск. На macOS используется
 [сборка приложения PyInstaller](https://pyinstaller.org/en/v6.12.0/usage.html)
