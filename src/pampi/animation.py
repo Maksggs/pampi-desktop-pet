@@ -40,13 +40,19 @@ def _lower_muzzle(base: QImage, dip: int) -> QImage:
     """Nod from the seated pose without resampling the palette or moving paws."""
     source = base.convertToFormat(QImage.Format.Format_ARGB32)
     image = source.copy()
+    source_pixels, image_pixels = source.constBits(), image.bits()
+    source_stride, image_stride = source.bytesPerLine(), image.bytesPerLine()
+    start, stop = 10 * 4, 192 * 4  # ARGB32: four bytes per pixel
+    clear = bytes(source_pixels[:4]) * (192 - 10)
     for y in range(162):
         taper = min(1.0, (162 - y) / 30)
         displacement = round(taper * dip)
         if displacement:
-            for x in range(10, 192):
-                src_y = y - displacement
-                image.setPixel(x, y, source.pixel(x, src_y) if src_y >= 0 else source.pixel(0, 0))
+            src_y = y - displacement
+            src = src_y * source_stride
+            dst = y * image_stride
+            image_pixels[dst + start:dst + stop] = (
+                source_pixels[src + start:src + stop] if src_y >= 0 else clear)
     return image
 
 
